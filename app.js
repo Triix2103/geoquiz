@@ -199,7 +199,7 @@
       const rows = tab === "global" ? await Online.global(100) : await Online.leaderboard(mode, region, 100);
       if (tab !== RK.tab || mode !== RK.mode || region !== RK.region) return;
       if (!rows.length) {
-        table.innerHTML = `<tr><td class="rk-empty">Personne n'a encore joué ce quiz. Soyez le premier !</td></tr>`;
+        table.innerHTML = `<tr><td class="rk-empty">${tab === "global" ? "Personne n'est encore classé." : "Personne n'a encore joué ce quiz."} Soyez le premier !</td></tr>`;
         return;
       }
       if (tab === "global") {
