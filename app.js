@@ -1,0 +1,534 @@
+(() => {
+  "use strict";
+
+  const $ = (s) => document.querySelector(s);
+  const WORLD_URL = "https://cdn.jsdelivr.net/npm/world-atlas@2/countries-50m.json";
+  const W = 960, H = 520;
+
+  const MODES = {
+    pays:      { label: "Pays",      icon: "🗺️", desc: "Nommez tous les pays de la région.", secs: 6, map: true },
+    capitales: { label: "Capitales", icon: "🏛️", desc: "Donnez la capitale de chaque pays.", secs: 7, map: true },
+    drapeaux:  { label: "Drapeaux",  icon: "🏳️", desc: "Reconnaissez chaque drapeau.",       secs: 6, map: false },
+    carte:     { label: "Localiser", icon: "📍", desc: "Cliquez sur le pays demandé.",        secs: 0, map: true },
+  };
+  const REGIONS = { WORLD: "Monde", ...CONTINENTS };
+  // Cadrage de la carte : [lonMin, latMin, lonMax, latMax] + rotation éventuelle
+  const VIEWS = {
+    WORLD: { bbox: [-170, -56, 180, 80] },
+    EU: { bbox: [-24, 34, 42, 71] },
+    AF: { bbox: [-20, -36, 56, 38] },
+    AS: { bbox: [26, -11, 148, 55] },
+    NA: { bbox: [-168, 7, -55, 72] },
+    SA: { bbox: [-84, -56, -33, 13] },
+    OC: { bbox: [110, -48, 192, 12], rotate: -160 },
+  };
+
+  const BY_CODE = new Map(COUNTRIES.map((c) => [c.code, c]));
+  const BY_NUM = new Map(COUNTRIES.filter((c) => c.num).map((c) => [c.num, c.code]));
+
+  // ---------- Utilitaires ----------
+  function norm(s) {
+    return s
+      .toLowerCase()
+      .normalize("NFD").replace(/[̀-ͯ]/g, "")
+      .replace(/œ/g, "oe").replace(/æ/g, "ae")
+      .trim()
+      .replace(/^(l'|l’|la |le |les )/, "")
+      .replace(/[^a-z0-9]/g, "");
+  }
+  const fmt = (s) => {
+    s = Math.max(0, Math.round(s));
+    return String(Math.floor(s / 60)).padStart(2, "0") + ":" + String(s % 60).padStart(2, "0");
+  };
+  const shuffle = (a) => {
+    a = a.slice();
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [a[i], a[j]] = [a[j], a[i]];
+    }
+    return a;
+  };
+  const byName = (a, b) => a.name.localeCompare(b.name, "fr");
+  const esc = (s) => s.replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[ch]));
+  const bestKey = (mode, region) => `geoquiz:${mode}:${region}`;
+  const getBest = (mode, region) => {
+    try { return JSON.parse(localStorage.getItem(bestKey(mode, region))); } catch { return null; }
+  };
+  function itemsFor(region) {
+    return COUNTRIES.filter((c) => region === "WORLD" || c.cont === region);
+  }
+
+  // ---------- Menu ----------
+  function renderMenu() {
+    const root = $("#modes");
+    root.innerHTML = "";
+    for (const [mode, m] of Object.entries(MODES)) {
+      const card = document.createElement("div");
+      card.className = "mode-card";
+      card.innerHTML = `<h3>${m.icon} ${m.label}</h3><p>${m.desc}</p><div class="region-list"></div>`;
+      const list = card.querySelector(".region-list");
+      for (const [region, label] of Object.entries(REGIONS)) {
+        const n = itemsFor(region).length;
+        const best = getBest(mode, region);
+        const btn = document.createElement("button");
+        btn.className = "region-btn";
+        const pct = best ? Math.round((100 * best.score) / best.total) : null;
+        btn.innerHTML = `<span>${label} <span class="muted">(${n})</span></span>` +
+          `<span class="best ${pct === 100 ? "done" : ""}">${pct === null ? "—" : "Record " + pct + " %"}</span>`;
+        btn.addEventListener("click", () => openGame(mode, region));
+        list.appendChild(btn);
+      }
+      root.appendChild(card);
+    }
+  }
+
+  function showMenu() {
+    stopTimer();
+    S = null;
+    $("#result").hidden = true;
+    $("#game").hidden = true;
+    $("#menu").hidden = false;
+    renderMenu();
+    window.scrollTo(0, 0);
+  }
+
+  // ---------- Carte ----------
+  let worldFeatures = null;
+  let svg, gRoot, zoom;
+
+  async function loadWorld() {
+    if (worldFeatures) return worldFeatures;
+    const topo = await fetch(WORLD_URL).then((r) => {
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      return r.json();
+    });
+    worldFeatures = topojson.feature(topo, topo.objects.countries).features;
+    for (const f of worldFeatures) {
+      f.code = BY_NUM.get(f.id) || (f.properties && f.properties.name === "Kosovo" ? "xk" : null);
+    }
+    return worldFeatures;
+  }
+
+  function initMap() {
+    svg = d3.select("#map").attr("viewBox", `0 0 ${W} ${H}`);
+    gRoot = svg.append("g");
+    zoom = d3.zoom()
+      .scaleExtent([1, 60])
+      .translateExtent([[-W * 0.2, -H * 0.2], [W * 1.2, H * 1.2]])
+      .on("zoom", (e) => {
+        gRoot.attr("transform", e.transform);
+        gRoot.selectAll("circle.dot")
+          .attr("r", 4.5 / Math.sqrt(e.transform.k))
+          .attr("stroke-width", 1 / e.transform.k);
+      });
+    svg.call(zoom).on("dblclick.zoom", null);
+    $("#zin").onclick = () => svg.transition().call(zoom.scaleBy, 1.6);
+    $("#zout").onclick = () => svg.transition().call(zoom.scaleBy, 1 / 1.6);
+    $("#zreset").onclick = () => svg.transition().call(zoom.transform, d3.zoomIdentity);
+  }
+
+  function drawMap(region, items) {
+    const v = VIEWS[region];
+    const proj = d3.geoNaturalEarth1().rotate([v.rotate || 0, 0]);
+    const [x0, y0, x1, y1] = v.bbox;
+    const pts = [];
+    for (let i = 0; i <= 12; i++) for (let j = 0; j <= 12; j++) {
+      pts.push([x0 + ((x1 - x0) * i) / 12, y0 + ((y1 - y0) * j) / 12]);
+    }
+    proj.fitExtent([[12, 12], [W - 12, H - 12]], { type: "MultiPoint", coordinates: pts });
+    const path = d3.geoPath(proj);
+    const inSet = new Set(items.map((c) => c.code));
+
+    gRoot.selectAll("*").remove();
+    svg.call(zoom.transform, d3.zoomIdentity);
+    gRoot.append("path").datum({ type: "Sphere" }).attr("class", "sphere").attr("d", path);
+    gRoot.append("g").selectAll("path")
+      .data(worldFeatures)
+      .join("path")
+      .attr("d", path)
+      .attr("class", (f) => "country" + (f.code && inSet.has(f.code) ? " active" : ""))
+      .attr("data-code", (f) => (f.code && inSet.has(f.code) ? f.code : null));
+    gRoot.append("g").selectAll("circle")
+      .data(items.filter((c) => c.dot))
+      .join("circle")
+      .attr("class", "dot")
+      .attr("data-code", (c) => c.code)
+      .attr("cx", (c) => proj(c.dot)[0])
+      .attr("cy", (c) => proj(c.dot)[1])
+      .attr("r", 4.5)
+      .attr("stroke-width", 1);
+
+    gRoot.selectAll("[data-code]").on("click", (e) => {
+      const code = e.currentTarget.getAttribute("data-code");
+      if (code) onMapClick(code);
+    });
+  }
+
+  function paint(code, cls) {
+    if (!gRoot) return;
+    gRoot.selectAll(`[data-code="${code}"]`)
+      .classed("found ok meh miss flash-wrong flash-target", false)
+      .classed(cls, !!cls);
+  }
+
+  function addTitles() {
+    gRoot.selectAll("[data-code]").each(function () {
+      const c = BY_CODE.get(this.getAttribute("data-code"));
+      d3.select(this).selectAll("title").remove();
+      d3.select(this).append("title").text(c.name + " — " + c.capital);
+    });
+  }
+
+  // ---------- Partie ----------
+  let S = null;
+  let timerId = null;
+
+  function stopTimer() {
+    if (timerId) clearInterval(timerId);
+    timerId = null;
+  }
+
+  async function openGame(mode, region) {
+    stopTimer();
+    const m = MODES[mode];
+    const items = itemsFor(region);
+    S = {
+      mode, region, items,
+      found: new Set(),
+      results: new Map(), // mode carte : code -> found|ok|meh|miss
+      started: false, ended: false,
+      elapsed: 0,
+      limit: m.secs ? Math.ceil((items.length * m.secs) / 30) * 30 : 0,
+      answers: new Map(),
+      keys: [],
+      queue: [], current: null, tries: 0,
+      pending: null,
+    };
+
+    // Index des réponses acceptées
+    if (mode !== "carte") {
+      for (const c of items) {
+        const list = mode === "capitales" ? c.capAliases : c.aliases;
+        for (const a of list) {
+          const k = norm(a);
+          if (!k) continue;
+          if (!S.answers.has(k)) S.answers.set(k, []);
+          if (!S.answers.get(k).includes(c.code)) S.answers.get(k).push(c.code);
+        }
+      }
+      S.keys = [...S.answers.keys()];
+    }
+
+    $("#menu").hidden = true;
+    $("#result").hidden = true;
+    $("#game").hidden = false;
+    $("#quiz-title").textContent = `${m.icon} ${m.label} — ${REGIONS[region]}`;
+    $("#quiz-desc").textContent = mode === "carte"
+      ? `Cliquez sur les ${items.length} pays un par un. 3 essais par pays.`
+      : `${m.desc} ${items.length} réponses, ${fmt(S.limit)} pour jouer.`;
+    $("#timer-label").textContent = mode === "carte" ? "Temps" : "Restant";
+    $("#timer").textContent = fmt(S.limit);
+    $("#feedback").textContent = "";
+    $("#feedback").className = "feedback";
+
+    $("#start").hidden = false;
+    $("#start").textContent = "Commencer";
+    $("#answer").hidden = mode === "carte";
+    $("#answer").disabled = true;
+    $("#answer").value = "";
+    $("#prompt").hidden = true;
+    $("#skip").hidden = true;
+    $("#giveup").hidden = true;
+
+    renderBoard();
+    updateScore();
+    window.scrollTo(0, 0);
+
+    $("#map-wrap").hidden = !m.map;
+    $("#map-wrap").classList.toggle("clickable", mode === "carte");
+    if (m.map) {
+      $("#map-loading").hidden = false;
+      $("#map-loading").textContent = "Chargement de la carte…";
+      try {
+        await loadWorld();
+        if (!S || S.mode !== mode || S.region !== region) return;
+        drawMap(region, items);
+        $("#map-loading").hidden = true;
+      } catch (err) {
+        $("#map-loading").textContent = "Impossible de charger la carte (connexion internet ?).";
+      }
+    }
+  }
+
+  function startGame() {
+    if (!S || S.started) return;
+    if (S.mode === "carte" && !worldFeatures) return;
+    S.started = true;
+    $("#start").hidden = true;
+    $("#giveup").hidden = false;
+    if (S.mode === "carte") {
+      S.queue = shuffle(S.items);
+      $("#prompt").hidden = false;
+      $("#skip").hidden = false;
+      nextTarget();
+    } else {
+      $("#answer").disabled = false;
+      $("#answer").focus();
+    }
+    const t0 = Date.now();
+    timerId = setInterval(() => {
+      S.elapsed = (Date.now() - t0) / 1000;
+      if (S.limit) {
+        const left = S.limit - S.elapsed;
+        $("#timer").textContent = fmt(left);
+        if (left <= 0) endGame(false);
+      } else {
+        $("#timer").textContent = fmt(S.elapsed);
+      }
+    }, 250);
+  }
+
+  function score() {
+    if (S.mode === "carte") return [...S.results.values()].filter((r) => r === "found").length;
+    return S.found.size;
+  }
+  function updateScore() {
+    $("#score").textContent = `${score()} / ${S.items.length}`;
+  }
+
+  // ---------- Saisie ----------
+  function tryAnswer(force) {
+    if (!S || !S.started || S.ended) return;
+    clearTimeout(S.pending);
+    const input = $("#answer");
+    const k = norm(input.value);
+    if (!k) return;
+    const codes = (S.answers.get(k) || []).filter((c) => !S.found.has(c));
+    if (!codes.length) {
+      if (force && S.answers.has(k)) flashFeedback("Déjà trouvé !", "bad");
+      return;
+    }
+    // "Niger" vs "Nigeria" : on attend un peu si la saisie peut encore devenir une autre réponse
+    if (!force) {
+      const ambiguous = S.keys.some((o) => o !== k && o.startsWith(k) &&
+        S.answers.get(o).some((c) => !S.found.has(c) && !codes.includes(c)));
+      if (ambiguous) {
+        S.pending = setTimeout(() => tryAnswer(true), 900);
+        return;
+      }
+    }
+    input.value = "";
+    for (const code of codes) markFound(code);
+    if (S.found.size === S.items.length) endGame(true);
+  }
+
+  function markFound(code) {
+    S.found.add(code);
+    paint(code, "found");
+    const c = BY_CODE.get(code);
+    const cell = document.getElementById("cell-" + code);
+    if (cell) {
+      cell.classList.add("found");
+      const label = cell.querySelector(".cap") || cell.querySelector("td:last-child") || cell;
+      label.textContent = S.mode === "capitales" ? c.capital : c.name;
+    }
+    updateScore();
+  }
+
+  let fbTimer = null;
+  function flashFeedback(msg, cls) {
+    const fb = $("#feedback");
+    fb.innerHTML = msg;
+    fb.className = "feedback " + (cls || "");
+    clearTimeout(fbTimer);
+    fbTimer = setTimeout(() => { fb.textContent = ""; fb.className = "feedback"; }, 2200);
+  }
+
+  // ---------- Mode carte ----------
+  function nextTarget() {
+    S.current = S.queue.shift() || null;
+    S.tries = 0;
+    if (!S.current) return endGame(true);
+    $("#prompt").innerHTML = `Cliquez sur : <b>${esc(S.current.name)}</b>` +
+      (S.current.dot ? ' <span class="muted">(petit pays : un point)</span>' : "");
+    updateScore();
+  }
+
+  function onMapClick(code) {
+    if (!S || S.mode !== "carte" || !S.started || S.ended || !S.current) return;
+    const target = S.current.code;
+    if (code === target) {
+      const r = ["found", "ok", "meh"][S.tries];
+      S.results.set(target, r);
+      paint(target, r);
+      flashFeedback(`✔ ${esc(S.current.name)}`, "good");
+      nextTarget();
+      return;
+    }
+    S.tries++;
+    const clicked = BY_CODE.get(code);
+    if (!S.results.has(code)) {
+      paint(code, "flash-wrong");
+      setTimeout(() => { if (!S || !S.results.has(code)) paint(code, null); }, 600);
+    }
+    if (S.tries >= 3) {
+      S.results.set(target, "miss");
+      paint(target, "miss");
+      gRoot.selectAll(`[data-code="${target}"]`).classed("flash-target", true);
+      flashFeedback(`✘ C'était ${esc(clicked.name)}. ${esc(S.current.name)} clignote en rouge.`, "bad");
+      nextTarget();
+    } else {
+      flashFeedback(`✘ Ça, c'est ${esc(clicked.name)}. Encore ${3 - S.tries} essai(s).`, "bad");
+    }
+  }
+
+  function skipTarget() {
+    if (!S || !S.current || S.ended) return;
+    S.queue.push(S.current);
+    nextTarget();
+  }
+
+  // ---------- Tableau ----------
+  function renderBoard() {
+    const board = $("#board");
+    board.innerHTML = "";
+    const { mode, region, items } = S;
+
+    if (mode === "drapeaux") {
+      const grid = document.createElement("div");
+      grid.className = "flags";
+      for (const c of shuffle(items)) {
+        const card = document.createElement("div");
+        card.className = "flag-card";
+        card.id = "cell-" + c.code;
+        card.innerHTML = `<img loading="lazy" alt="Drapeau à deviner" src="https://flagcdn.com/w160/${c.code}.png"><div class="cap"></div>`;
+        grid.appendChild(card);
+      }
+      board.appendChild(grid);
+      return;
+    }
+
+    if (mode === "carte") {
+      board.innerHTML = `<div class="legend">
+        <span><i style="background:var(--good)"></i>1er essai</span>
+        <span><i style="background:var(--ok)"></i>2e essai</span>
+        <span><i style="background:var(--meh)"></i>3e essai</span>
+        <span><i style="background:var(--miss)"></i>Raté</span>
+        <span>Molette / pincement pour zoomer, glisser pour déplacer.</span></div>`;
+      return;
+    }
+
+    const groups = region === "WORLD"
+      ? Object.keys(CONTINENTS).map((k) => [CONTINENTS[k], items.filter((c) => c.cont === k)])
+      : [[REGIONS[region], items]];
+
+    if (mode === "capitales") {
+      const wrap = document.createElement("div");
+      for (const [label, list] of groups) {
+        const sec = document.createElement("div");
+        sec.className = "group";
+        sec.innerHTML = `<h3>${label} (${list.length})</h3>`;
+        const sorted = list.slice().sort(byName);
+        const half = Math.ceil(sorted.length / 2);
+        const cols = document.createElement("div");
+        cols.className = "caps-cols";
+        for (const part of [sorted.slice(0, half), sorted.slice(half)]) {
+          if (!part.length) continue;
+          const t = document.createElement("table");
+          t.className = "caps";
+          t.innerHTML = part.map((c) => `<tr id="cell-${c.code}"><td>${esc(c.name)}</td><td></td></tr>`).join("");
+          cols.appendChild(t);
+        }
+        sec.appendChild(cols);
+        wrap.appendChild(sec);
+      }
+      board.appendChild(wrap);
+      return;
+    }
+
+    // mode pays
+    for (const [label, list] of groups) {
+      const sec = document.createElement("div");
+      sec.className = "group";
+      sec.innerHTML = `<h3>${label} (${list.length})</h3><div class="cells"></div>`;
+      const cells = sec.querySelector(".cells");
+      for (const c of list.slice().sort(byName)) {
+        const d = document.createElement("div");
+        d.className = "cell";
+        d.id = "cell-" + c.code;
+        cells.appendChild(d);
+      }
+      board.appendChild(sec);
+    }
+  }
+
+  // ---------- Fin ----------
+  function endGame(completed) {
+    if (!S || S.ended) return;
+    S.ended = true;
+    clearTimeout(S.pending);
+    stopTimer();
+    $("#answer").disabled = true;
+    $("#skip").hidden = true;
+    $("#giveup").hidden = true;
+    $("#prompt").hidden = true;
+    $("#start").hidden = false;
+    $("#start").textContent = "Rejouer";
+
+    // Révéler les réponses manquantes
+    for (const c of S.items) {
+      if (S.mode === "carte") {
+        if (!S.results.has(c.code)) { S.results.set(c.code, "miss"); paint(c.code, "miss"); }
+        continue;
+      }
+      if (S.found.has(c.code)) continue;
+      paint(c.code, "miss");
+      const cell = document.getElementById("cell-" + c.code);
+      if (cell) {
+        cell.classList.add("miss");
+        const label = cell.querySelector(".cap") || cell.querySelector("td:last-child") || cell;
+        label.textContent = S.mode === "capitales" ? c.capital : c.name;
+      }
+    }
+    if (gRoot && MODES[S.mode].map) addTitles();
+    updateScore();
+
+    const sc = score();
+    const total = S.items.length;
+    const time = S.limit ? Math.min(S.elapsed, S.limit) : S.elapsed;
+    const prev = getBest(S.mode, S.region);
+    const isBest = !prev || sc > prev.score || (sc === prev.score && time < prev.time);
+    if (isBest && sc > 0) {
+      localStorage.setItem(bestKey(S.mode, S.region), JSON.stringify({ score: sc, total, time }));
+    }
+
+    const pct = Math.round((100 * sc) / total);
+    $("#result-title").textContent = pct === 100 ? "Parfait ! 🎉" : completed ? "Terminé !" : "Temps écoulé !";
+    $("#result-score").textContent = `${pct} %`;
+    $("#result-detail").textContent =
+      `${sc} / ${total} ${S.mode === "carte" ? "au premier essai" : "trouvés"} en ${fmt(time)}` +
+      (isBest && sc > 0 ? " — nouveau record !" : prev ? ` — record : ${prev.score} / ${prev.total}` : "");
+    $("#result").hidden = false;
+  }
+
+  // ---------- Événements ----------
+  $("#home-link").addEventListener("click", (e) => { e.preventDefault(); showMenu(); });
+  $("#start").addEventListener("click", () => {
+    if (S && S.ended) openGame(S.mode, S.region).then(startGame);
+    else startGame();
+  });
+  $("#giveup").addEventListener("click", () => endGame(false));
+  $("#skip").addEventListener("click", skipTarget);
+  $("#answer").addEventListener("input", () => tryAnswer(false));
+  $("#answer").addEventListener("keydown", (e) => { if (e.key === "Enter") tryAnswer(true); });
+  $("#replay").addEventListener("click", () => openGame(S.mode, S.region).then(startGame));
+  $("#back-menu").addEventListener("click", showMenu);
+  $("#see-answers").addEventListener("click", () => { $("#result").hidden = true; });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !$("#result").hidden) $("#result").hidden = true;
+  });
+
+  initMap();
+  renderMenu();
+  loadWorld().catch(() => {}); // préchargement
+})();
