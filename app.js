@@ -62,29 +62,41 @@
   function renderMenu() {
     const root = $("#modes");
     root.innerHTML = "";
+    let played = 0, perfect = 0, sumPct = 0, total = 0;
     for (const [mode, m] of Object.entries(MODES)) {
       const card = document.createElement("div");
       card.className = "mode-card";
-      card.innerHTML = `<h3>${m.icon} ${m.label}</h3><p>${m.desc}</p><div class="region-list"></div>`;
+      card.style.setProperty("--c", `var(--c-${mode})`);
+      card.innerHTML = `<div class="mode-head" data-icon="${m.icon}"><div class="mode-icon">${m.icon}</div>` +
+        `<h3>${m.label}</h3><p>${m.desc}</p></div><div class="region-list"></div>`;
       const list = card.querySelector(".region-list");
       for (const [region, label] of Object.entries(REGIONS)) {
+        total++;
         const n = itemsFor(region).length;
         const best = getBest(mode, region);
+        const pct = best ? Math.round((100 * best.score) / best.total) : null;
+        if (pct !== null) { played++; sumPct += pct; if (pct === 100) perfect++; }
         const btn = document.createElement("button");
         btn.className = "region-btn";
-        const pct = best ? Math.round((100 * best.score) / best.total) : null;
-        btn.innerHTML = `<span>${label} <span class="muted">(${n})</span></span>` +
-          `<span class="best ${pct === 100 ? "done" : ""}">${pct === null ? "—" : "Record " + pct + " %"}</span>`;
+        btn.innerHTML =
+          `<span class="region-name">${label}<small>${n}</small></span>` +
+          `<span class="region-meta">${pct === null ? "" : `<span class="${pct === 100 ? "done" : ""}">${pct === 100 ? "★ " : ""}${pct} %</span>`}<span class="go">→</span></span>` +
+          (pct === null ? "" : `<span class="minibar"><i style="width:${pct}%"></i></span>`);
         btn.addEventListener("click", () => openGame(mode, region));
         list.appendChild(btn);
       }
       root.appendChild(card);
     }
+    $("#hero-stats").innerHTML =
+      `<div class="hstat"><b>${played}<small style="font-size:.9rem;opacity:.6"> / ${total}</small></b><span>quiz joués</span></div>` +
+      `<div class="hstat"><b>${played ? Math.round(sumPct / played) : 0} %</b><span>score moyen</span></div>` +
+      `<div class="hstat"><b>${perfect}</b><span>sans faute ★</span></div>`;
   }
 
   function showMenu() {
     stopTimer();
     S = null;
+    document.body.dataset.mode = "";
     $("#result").hidden = true;
     $("#game").hidden = true;
     $("#menu").hidden = false;
@@ -219,10 +231,12 @@
       S.keys = [...S.answers.keys()];
     }
 
+    document.body.dataset.mode = mode;
     $("#menu").hidden = true;
     $("#result").hidden = true;
     $("#game").hidden = false;
-    $("#quiz-title").textContent = `${m.icon} ${m.label} — ${REGIONS[region]}`;
+    $("#timer-box").classList.remove("warn");
+    $("#quiz-title").textContent = `${m.icon} ${m.label} · ${REGIONS[region]}`;
     $("#quiz-desc").textContent = mode === "carte"
       ? `Cliquez sur les ${items.length} pays un par un. 3 essais par pays.`
       : `${m.desc} ${items.length} réponses, ${fmt(S.limit)} pour jouer.`;
@@ -232,8 +246,8 @@
     $("#feedback").className = "feedback";
 
     $("#start").hidden = false;
-    $("#start").textContent = "Commencer";
-    $("#answer").hidden = mode === "carte";
+    $("#start").textContent = "▶ Commencer";
+    $("#input-wrap").hidden = mode === "carte";
     $("#answer").disabled = true;
     $("#answer").value = "";
     $("#prompt").hidden = true;
@@ -248,14 +262,14 @@
     $("#map-wrap").classList.toggle("clickable", mode === "carte");
     if (m.map) {
       $("#map-loading").hidden = false;
-      $("#map-loading").textContent = "Chargement de la carte…";
+      $("#map-loading-text").textContent = "Chargement de la carte…";
       try {
         await loadWorld();
         if (!S || S.mode !== mode || S.region !== region) return;
         drawMap(region, items);
         $("#map-loading").hidden = true;
       } catch (err) {
-        $("#map-loading").textContent = "Impossible de charger la carte (connexion internet ?).";
+        $("#map-loading-text").textContent = "Impossible de charger la carte (connexion internet ?).";
       }
     }
   }
@@ -281,6 +295,7 @@
       if (S.limit) {
         const left = S.limit - S.elapsed;
         $("#timer").textContent = fmt(left);
+        $("#timer-box").classList.toggle("warn", left <= 30);
         if (left <= 0) endGame(false);
       } else {
         $("#timer").textContent = fmt(S.elapsed);
@@ -294,6 +309,11 @@
   }
   function updateScore() {
     $("#score").textContent = `${score()} / ${S.items.length}`;
+    const done = S.mode === "carte" ? S.results.size : S.found.size;
+    $("#progress-fill").style.width = `${(100 * done) / S.items.length}%`;
+    for (const g of S.groups || []) {
+      g.el.textContent = `${g.codes.filter((c) => S.found.has(c)).length} / ${g.codes.length}`;
+    }
   }
 
   // ---------- Saisie ----------
@@ -318,7 +338,15 @@
       }
     }
     input.value = "";
+    input.classList.remove("hit");
+    void input.offsetWidth;
+    input.classList.add("hit");
     for (const code of codes) markFound(code);
+    const names = codes.map((c) => {
+      const x = BY_CODE.get(c);
+      return S.mode === "capitales" ? `${x.capital} (${x.name})` : x.name;
+    });
+    flashFeedback(`✔ ${esc(names.join(", "))}`, "good");
     if (S.found.size === S.items.length) endGame(true);
   }
 
@@ -389,9 +417,17 @@
   }
 
   // ---------- Tableau ----------
+  function groupHead(sec, label, list) {
+    const h = document.createElement("h3");
+    h.innerHTML = `<span>${label}</span><span class="count"></span>`;
+    sec.prepend(h);
+    S.groups.push({ el: h.querySelector(".count"), codes: list.map((c) => c.code) });
+  }
+
   function renderBoard() {
     const board = $("#board");
     board.innerHTML = "";
+    S.groups = [];
     const { mode, region, items } = S;
 
     if (mode === "drapeaux") {
@@ -427,7 +463,7 @@
       for (const [label, list] of groups) {
         const sec = document.createElement("div");
         sec.className = "group";
-        sec.innerHTML = `<h3>${label} (${list.length})</h3>`;
+        groupHead(sec, label, list);
         const sorted = list.slice().sort(byName);
         const half = Math.ceil(sorted.length / 2);
         const cols = document.createElement("div");
@@ -450,7 +486,8 @@
     for (const [label, list] of groups) {
       const sec = document.createElement("div");
       sec.className = "group";
-      sec.innerHTML = `<h3>${label} (${list.length})</h3><div class="cells"></div>`;
+      sec.innerHTML = `<div class="cells"></div>`;
+      groupHead(sec, label, list);
       const cells = sec.querySelector(".cells");
       for (const c of list.slice().sort(byName)) {
         const d = document.createElement("div");
@@ -473,7 +510,8 @@
     $("#giveup").hidden = true;
     $("#prompt").hidden = true;
     $("#start").hidden = false;
-    $("#start").textContent = "Rejouer";
+    $("#start").textContent = "↻ Rejouer";
+    $("#timer-box").classList.remove("warn");
 
     // Révéler les réponses manquantes
     for (const c of S.items) {
@@ -503,16 +541,35 @@
     }
 
     const pct = Math.round((100 * sc) / total);
-    $("#result-title").textContent = pct === 100 ? "Parfait ! 🎉" : completed ? "Terminé !" : "Temps écoulé !";
-    $("#result-score").textContent = `${pct} %`;
+    const timeUp = S.limit && S.elapsed >= S.limit;
+    $("#result-title").textContent =
+      pct === 100 ? "Parfait ! 🎉" : pct >= 80 ? "Excellent !" : pct >= 50 ? "Bien joué !" :
+      timeUp ? "Temps écoulé !" : completed ? "Terminé !" : "Partie terminée";
     $("#result-detail").textContent =
       `${sc} / ${total} ${S.mode === "carte" ? "au premier essai" : "trouvés"} en ${fmt(time)}` +
-      (isBest && sc > 0 ? " — nouveau record !" : prev ? ` — record : ${prev.score} / ${prev.total}` : "");
+      (!(isBest && sc > 0) && prev ? ` · record : ${prev.score} / ${prev.total}` : "");
+    $("#result-badge").hidden = !(isBest && sc > 0 && prev);
+    const ring = $("#ring-fg");
+    const C = 2 * Math.PI * 52;
+    ring.style.transition = "none";
+    ring.style.strokeDashoffset = C;
     $("#result").hidden = false;
+    void ring.getBoundingClientRect();
+    ring.style.transition = "";
+    ring.style.strokeDashoffset = C * (1 - pct / 100);
+    // compteur animé
+    const t0 = performance.now();
+    const tick = (t) => {
+      const k = Math.min(1, (t - t0) / 1000);
+      $("#result-score").textContent = `${Math.round(pct * (1 - Math.pow(1 - k, 3)))} %`;
+      if (k < 1) requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
   }
 
   // ---------- Événements ----------
   $("#home-link").addEventListener("click", (e) => { e.preventDefault(); showMenu(); });
+  $("#back").addEventListener("click", showMenu);
   $("#start").addEventListener("click", () => {
     if (S && S.ended) openGame(S.mode, S.region).then(startGame);
     else startGame();

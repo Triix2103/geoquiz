@@ -5,44 +5,63 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>GéoQuiz — quiz de géographie</title>
   <meta name="description" content="Quiz de géographie chronométrés : pays, capitales, drapeaux et carte du monde.">
+  <meta name="theme-color" content="#0f1f3d">
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🌍</text></svg>">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
 </head>
-<body>
+<body data-mode="">
   <header class="topbar">
-    <a href="#" id="home-link" class="brand">🌍 GéoQuiz</a>
-    <span class="tagline">Quiz de géographie chronométrés</span>
+    <div class="topbar-inner">
+      <a href="#" id="home-link" class="brand"><span class="logo">🌍</span>GéoQuiz</a>
+      <a class="gh-link" href="https://github.com/Triix2103/geoquiz" target="_blank" rel="noopener">GitHub ↗</a>
+    </div>
   </header>
 
   <main>
     <!-- Menu -->
     <section id="menu">
-      <h1>Choisissez un quiz</h1>
-      <p class="lead">Tapez les réponses le plus vite possible : elles sont validées automatiquement, sans majuscules ni accents.</p>
+      <div class="hero">
+        <div class="hero-text">
+          <p class="eyebrow">Quiz de géographie chronométrés</p>
+          <h1>Jusqu'où va votre <span class="grad">géographie</span>&nbsp;?</h1>
+          <p class="lead">Pays, capitales, drapeaux, carte : tapez vos réponses à toute vitesse, elles sont validées sans majuscules ni accents.</p>
+        </div>
+        <div class="hero-stats" id="hero-stats"></div>
+      </div>
       <div id="modes"></div>
     </section>
 
     <!-- Partie -->
     <section id="game" hidden>
-      <div class="gamebar">
-        <div>
+      <div class="game-head">
+        <button id="back" class="back-btn" title="Retour aux quiz">←</button>
+        <div class="game-title">
           <h2 id="quiz-title"></h2>
           <p id="quiz-desc" class="muted"></p>
         </div>
         <div class="stats">
-          <div class="stat"><span class="label">Score</span><span id="score">0 / 0</span></div>
-          <div class="stat"><span class="label" id="timer-label">Temps</span><span id="timer">00:00</span></div>
+          <div class="stat"><span class="label">Score</span><span id="score" class="value">0 / 0</span></div>
+          <div class="stat" id="timer-box"><span class="label" id="timer-label">Temps</span><span id="timer" class="value">00:00</span></div>
         </div>
       </div>
 
-      <div class="controls">
-        <button id="start" class="btn primary">Commencer</button>
-        <input id="answer" type="text" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Tapez une réponse…" disabled hidden>
-        <div id="prompt" class="prompt" hidden></div>
-        <button id="skip" class="btn" hidden>Passer</button>
-        <button id="giveup" class="btn danger" hidden>Abandonner</button>
+      <div class="sticky-bar">
+        <div class="controls">
+          <button id="start" class="btn primary big">▶ Commencer</button>
+          <div class="input-wrap" id="input-wrap" hidden>
+            <span class="input-icon">⌨</span>
+            <input id="answer" type="text" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Tapez une réponse…" disabled>
+          </div>
+          <div id="prompt" class="prompt" hidden></div>
+          <button id="skip" class="btn" hidden>Passer ↷</button>
+          <button id="giveup" class="btn ghost-danger" hidden>Abandonner</button>
+        </div>
+        <div class="progress"><div id="progress-fill"></div></div>
+        <div id="feedback" class="feedback" aria-live="polite"></div>
       </div>
-      <div id="feedback" class="feedback" aria-live="polite"></div>
 
       <div id="map-wrap" class="map-wrap">
         <svg id="map" role="img" aria-label="Carte du monde"></svg>
@@ -51,7 +70,7 @@
           <button id="zout" title="Dézoomer">−</button>
           <button id="zreset" title="Recentrer">⟲</button>
         </div>
-        <div id="map-loading" class="map-loading">Chargement de la carte…</div>
+        <div id="map-loading" class="map-loading"><span class="spinner"></span><span id="map-loading-text">Chargement de la carte…</span></div>
       </div>
 
       <div id="board"></div>
@@ -61,13 +80,20 @@
   <!-- Résultat -->
   <div id="result" class="modal" hidden>
     <div class="modal-box">
+      <div class="ring">
+        <svg viewBox="0 0 120 120">
+          <circle class="ring-bg" cx="60" cy="60" r="52"></circle>
+          <circle class="ring-fg" id="ring-fg" cx="60" cy="60" r="52"></circle>
+        </svg>
+        <div class="ring-label" id="result-score">0 %</div>
+      </div>
       <h2 id="result-title">Terminé !</h2>
-      <div id="result-score" class="big"></div>
       <p id="result-detail" class="muted"></p>
+      <div id="result-badge" class="badge" hidden>🏆 Nouveau record</div>
       <div class="modal-actions">
         <button id="see-answers" class="btn">Voir les réponses</button>
-        <button id="replay" class="btn primary">Rejouer</button>
-        <button id="back-menu" class="btn">Menu</button>
+        <button id="replay" class="btn primary">↻ Rejouer</button>
+        <button id="back-menu" class="btn">Autres quiz</button>
       </div>
     </div>
   </div>
