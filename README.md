@@ -15,6 +15,19 @@ Chaque mode existe pour le Monde (197 pays) et pour chaque continent.
 Les réponses sont validées automatiquement, sans tenir compte des majuscules, des accents ni des tirets.
 Les records sont gardés dans le navigateur (localStorage).
 
+## Classement en ligne
+
+Au premier passage, le visiteur choisit un pseudo (unique, 3 à 20 caractères). Son navigateur garde un jeton secret
+dans le `localStorage` : il est reconnu automatiquement à chaque visite, sans mot de passe.
+Chaque fin de partie envoie son meilleur score ; le bouton **🏆 Classement** affiche :
+
+- le **classement général** : somme des meilleurs pourcentages sur les 28 quiz (max 2800 points) ;
+- le **classement par quiz** : meilleur score, puis meilleur temps.
+
+Les scores sont stockés dans une base [Supabase](https://supabase.com) (offre gratuite). Les tables ne sont pas
+accessibles directement : tout passe par des fonctions SQL qui vérifient chaque envoi (voir `online.js`).
+Changer de navigateur ou vider ses données de site fait perdre le pseudo associé.
+
 ## Mettre en ligne sur GitHub Pages
 
 1. Créez un dépôt sur GitHub (par ex. `geoquiz`).
@@ -36,6 +49,7 @@ Les records sont gardés dans le navigateur (localStorage).
 - `style.css` — le style
 - `app.js` — la logique du jeu
 - `data.js` — les pays, alias acceptés et capitales (facile à modifier)
+- `online.js` — pseudo et classement en ligne (Supabase)
 
 ## Crédits
 

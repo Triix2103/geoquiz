@@ -99,9 +99,148 @@
     document.body.dataset.mode = "";
     $("#result").hidden = true;
     $("#game").hidden = true;
+    $("#ranking").hidden = true;
     $("#menu").hidden = false;
     renderMenu();
     window.scrollTo(0, 0);
+  }
+
+  // ---------- Joueur ----------
+  function updatePlayerChip() {
+    const p = Online.pseudo();
+    $("#player-name").textContent = p || "Choisir un pseudo";
+    $("#player-chip").classList.toggle("anon", !p);
+  }
+
+  let onPseudoDone = null;
+  function openPseudo(then) {
+    onPseudoDone = then || null;
+    const p = Online.pseudo();
+    $("#pseudo-title").textContent = p ? "Changer de pseudo" : "Choisissez votre pseudo";
+    $("#pseudo-input").value = p || "";
+    $("#pseudo-error").textContent = "";
+    $("#pseudo-modal").hidden = false;
+    setTimeout(() => $("#pseudo-input").focus(), 50);
+  }
+  function closePseudo() {
+    $("#pseudo-modal").hidden = true;
+    localStorage.setItem("geoquiz:asked", "1");
+  }
+
+  // Envoie les records déjà faits sur ce PC au classement
+  async function syncLocalBests() {
+    for (const mode of Object.keys(MODES)) {
+      for (const region of Object.keys(REGIONS)) {
+        const b = getBest(mode, region);
+        if (b && b.score > 0) {
+          await Online.submit(mode, region, b.score, b.total, b.time).catch(() => {});
+        }
+      }
+    }
+  }
+
+  async function savePseudo(e) {
+    e.preventDefault();
+    const name = $("#pseudo-input").value;
+    const first = !Online.token();
+    $("#pseudo-ok").disabled = true;
+    $("#pseudo-error").textContent = "";
+    try {
+      await Online.register(name);
+      closePseudo();
+      updatePlayerChip();
+      if (first) await syncLocalBests();
+      if (onPseudoDone) onPseudoDone();
+      if (!$("#ranking").hidden) loadRanking();
+    } catch (err) {
+      $("#pseudo-error").textContent = err.message;
+    } finally {
+      $("#pseudo-ok").disabled = false;
+    }
+  }
+
+  // ---------- Classement ----------
+  const RK = { tab: "global", mode: "pays", region: "WORLD" };
+
+  function showRanking(mode, region) {
+    if (S && S.started && !S.ended) endGame(false);
+    stopTimer();
+    if (mode) { RK.tab = "quiz"; RK.mode = mode; RK.region = region; }
+    $("#result").hidden = true;
+    $("#menu").hidden = true;
+    $("#game").hidden = true;
+    $("#ranking").hidden = false;
+    document.body.dataset.mode = RK.tab === "quiz" ? RK.mode : "";
+    window.scrollTo(0, 0);
+    loadRanking();
+  }
+
+  const medal = (r) => (r <= 3 ? `<span class="medal">${["🥇", "🥈", "🥉"][r - 1]}</span>` : `#${r}`);
+
+  async function loadRanking() {
+    document.querySelectorAll("#rk-tabs button").forEach((b) => b.classList.toggle("active", b.dataset.tab === RK.tab));
+    $("#rk-pickers").hidden = RK.tab !== "quiz";
+    $("#rk-mode").value = RK.mode;
+    $("#rk-region").value = RK.region;
+    document.body.dataset.mode = RK.tab === "quiz" ? RK.mode : "";
+    $("#rk-sub").textContent = RK.tab === "global"
+      ? "Points = somme de vos meilleurs pourcentages sur les 28 quiz (max 2800)."
+      : `${MODES[RK.mode].icon} ${MODES[RK.mode].label} · ${REGIONS[RK.region]} : meilleur score, puis meilleur temps.`;
+    const me = Online.pseudo();
+    $("#rk-me").innerHTML = me ? "" :
+      `Vous n'êtes pas encore au classement. <button class="link-btn" id="rk-join">Choisir un pseudo</button>`;
+    const join = $("#rk-join");
+    if (join) join.onclick = () => openPseudo();
+
+    const table = $("#rk-table");
+    table.innerHTML = `<tr><td class="rk-empty"><span class="spinner" style="display:inline-block;vertical-align:middle"></span> Chargement…</td></tr>`;
+    const tab = RK.tab, mode = RK.mode, region = RK.region;
+    try {
+      const rows = tab === "global" ? await Online.global(100) : await Online.leaderboard(mode, region, 100);
+      if (tab !== RK.tab || mode !== RK.mode || region !== RK.region) return;
+      if (!rows.length) {
+        table.innerHTML = `<tr><td class="rk-empty">Personne n'a encore joué ce quiz. Soyez le premier !</td></tr>`;
+        return;
+      }
+      if (tab === "global") {
+        table.innerHTML = `<tr><th>Rang</th><th>Joueur</th><th class="num">Points</th><th class="num">Quiz</th><th class="num">★</th></tr>` +
+          rows.map((r) => `<tr class="${r.pseudo === me ? "me" : ""}"><td class="rank">${medal(r.rank)}</td><td>${esc(r.pseudo)}</td>` +
+            `<td class="num">${r.points}</td><td class="num">${r.quizzes}</td><td class="num">${r.perfect}</td></tr>`).join("");
+      } else {
+        table.innerHTML = `<tr><th>Rang</th><th>Joueur</th><th class="num">Score</th><th class="num">Temps</th></tr>` +
+          rows.map((r) => `<tr class="${r.pseudo === me ? "me" : ""}"><td class="rank">${medal(r.rank)}</td><td>${esc(r.pseudo)}</td>` +
+            `<td class="num">${r.score} / ${r.total}</td><td class="num">${fmt(r.time_s)}</td></tr>`).join("");
+      }
+      const mine = rows.find((r) => r.pseudo === me);
+      if (me && mine) $("#rk-me").innerHTML = `Vous êtes <b>${medal(mine.rank)}</b> sur ${rows.length}${rows.length >= 100 ? "+" : ""}, ${esc(me)} !`;
+    } catch (err) {
+      table.innerHTML = `<tr><td class="rk-empty">${esc(err.message)}</td></tr>`;
+    }
+  }
+
+  // Après une partie : envoi du score et rang obtenu
+  async function reportOnline(mode, region, sc, total, time) {
+    const box = $("#result-online");
+    if (!Online.pseudo()) {
+      box.innerHTML = `<button class="link-btn" id="ro-join">Choisissez un pseudo</button> pour apparaître au classement.`;
+      $("#ro-join").onclick = () => openPseudo(async () => {
+        await Online.submit(mode, region, sc, total, time).catch(() => {});
+        reportOnline(mode, region, sc, total, time);
+      });
+      return;
+    }
+    if (sc === 0) { box.textContent = ""; return; }
+    box.textContent = "Envoi au classement…";
+    try {
+      await Online.submit(mode, region, sc, total, time);
+      const rows = await Online.leaderboard(mode, region, 200);
+      const mine = rows.find((r) => r.pseudo === Online.pseudo());
+      box.innerHTML = mine
+        ? `Classement de ce quiz : <b>#${mine.rank}</b> sur ${rows.length}${rows.length >= 200 ? "+" : ""}`
+        : "Score enregistré.";
+    } catch (err) {
+      box.textContent = err.message;
+    }
   }
 
   // ---------- Carte ----------
@@ -233,6 +372,7 @@
 
     document.body.dataset.mode = mode;
     $("#menu").hidden = true;
+    $("#ranking").hidden = true;
     $("#result").hidden = true;
     $("#game").hidden = false;
     $("#timer-box").classList.remove("warn");
@@ -565,6 +705,7 @@
       if (k < 1) requestAnimationFrame(tick);
     };
     requestAnimationFrame(tick);
+    reportOnline(S.mode, S.region, sc, total, time);
   }
 
   // ---------- Événements ----------
@@ -585,7 +726,24 @@
     if (e.key === "Escape" && !$("#result").hidden) $("#result").hidden = true;
   });
 
+  // Joueur & classement
+  $("#player-chip").addEventListener("click", () => openPseudo());
+  $("#pseudo-form").addEventListener("submit", savePseudo);
+  $("#pseudo-later").addEventListener("click", closePseudo);
+  $("#nav-ranking").addEventListener("click", () => showRanking());
+  $("#rk-back").addEventListener("click", showMenu);
+  $("#result-ranking").addEventListener("click", () => showRanking(S.mode, S.region));
+  document.querySelectorAll("#rk-tabs button").forEach((b) =>
+    b.addEventListener("click", () => { RK.tab = b.dataset.tab; loadRanking(); }));
+  $("#rk-mode").innerHTML = Object.entries(MODES).map(([k, m]) => `<option value="${k}">${m.icon} ${m.label}</option>`).join("");
+  $("#rk-region").innerHTML = Object.entries(REGIONS).map(([k, r]) => `<option value="${k}">${r}</option>`).join("");
+  $("#rk-mode").addEventListener("change", (e) => { RK.mode = e.target.value; loadRanking(); });
+  $("#rk-region").addEventListener("change", (e) => { RK.region = e.target.value; loadRanking(); });
+
   initMap();
   renderMenu();
+  updatePlayerChip();
+  Online.refresh().then(updatePlayerChip).catch(() => {});
+  if (!Online.pseudo() && !localStorage.getItem("geoquiz:asked")) setTimeout(() => openPseudo(), 700);
   loadWorld().catch(() => {}); // préchargement
 })();
