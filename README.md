@@ -24,6 +24,13 @@ Chaque fin de partie envoie son meilleur score ; le bouton **🏆 Classement** a
 - le **classement général** : somme des meilleurs pourcentages sur les 28 quiz (max 2800 points) ;
 - le **classement par quiz** : meilleur score, puis meilleur temps.
 
+## Duels
+
+L'onglet **⚔️ Duels** permet de défier un joueur par son pseudo sur n'importe quel quiz :
+le challenger joue d'abord, puis l'adversaire reçoit le défi (pastille rouge sur l'onglet) et joue le même quiz.
+Le meilleur score gagne, et à égalité, le plus rapide. Le score du challenger reste caché tant que l'adversaire n'a pas joué.
+L'onglet affiche aussi le bilan victoires / nuls / défaites et l'historique des duels.
+
 Les scores sont stockés dans une base [Supabase](https://supabase.com) (offre gratuite). Les tables ne sont pas
 accessibles directement : tout passe par des fonctions SQL qui vérifient chaque envoi (voir `online.js`).
 Changer de navigateur ou vider ses données de site fait perdre le pseudo associé.

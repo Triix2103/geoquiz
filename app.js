@@ -100,8 +100,10 @@
     $("#result").hidden = true;
     $("#game").hidden = true;
     $("#ranking").hidden = true;
+    $("#duels").hidden = true;
     $("#menu").hidden = false;
     renderMenu();
+    refreshDuelBadge();
     window.scrollTo(0, 0);
   }
 
@@ -169,6 +171,7 @@
     $("#result").hidden = true;
     $("#menu").hidden = true;
     $("#game").hidden = true;
+    $("#duels").hidden = true;
     $("#ranking").hidden = false;
     document.body.dataset.mode = RK.tab === "quiz" ? RK.mode : "";
     window.scrollTo(0, 0);
@@ -238,6 +241,163 @@
       box.innerHTML = mine
         ? `Classement de ce quiz : <b>#${mine.rank}</b> sur ${rows.length}${rows.length >= 200 ? "+" : ""}`
         : "Score enregistré.";
+    } catch (err) {
+      box.textContent = err.message;
+    }
+  }
+
+  // ---------- Duels ----------
+  const quizLabel = (mode, region) => `${MODES[mode].icon} ${MODES[mode].label} · ${REGIONS[region]}`;
+  const outcome = (my, myT, their, theirT) =>
+    my > their || (my === their && myT < theirT) ? "win" : my === their && myT === theirT ? "draw" : "loss";
+  const OUTCOME_TXT = { win: "Victoire", loss: "Défaite", draw: "Égalité" };
+
+  function showDuels() {
+    if (S && S.started && !S.ended) endGame(false);
+    stopTimer();
+    $("#result").hidden = true;
+    $("#menu").hidden = true;
+    $("#game").hidden = true;
+    $("#ranking").hidden = true;
+    $("#duels").hidden = false;
+    document.body.dataset.mode = "";
+    window.scrollTo(0, 0);
+    loadDuels();
+  }
+
+  async function refreshDuelBadge() {
+    const badge = $("#duel-badge");
+    if (!Online.pseudo()) { badge.hidden = true; return; }
+    try {
+      const n = (await Online.duels()).filter((d) => d.role === "received" && d.status === "pending").length;
+      badge.textContent = n;
+      badge.hidden = n === 0;
+    } catch { badge.hidden = true; }
+  }
+
+  async function loadDuels() {
+    const me = Online.pseudo();
+    $("#du-login").hidden = !!me;
+    $("#du-main").hidden = !me;
+    $("#duel-record").innerHTML = "";
+    if (!me) {
+      $("#du-login").innerHTML = `Pour défier quelqu'un, il vous faut un pseudo. <button class="link-btn" id="du-join">Choisir un pseudo</button>`;
+      $("#du-join").onclick = () => openPseudo(loadDuels);
+      return;
+    }
+    const lists = { todo: $("#du-todo"), wait: $("#du-wait"), done: $("#du-done") };
+    for (const el of Object.values(lists)) el.innerHTML = `<div class="duel-empty">Chargement…</div>`;
+    let rows;
+    try {
+      rows = await Online.duels();
+    } catch (err) {
+      for (const el of Object.values(lists)) el.innerHTML = `<div class="duel-empty">${esc(err.message)}</div>`;
+      return;
+    }
+    const todo = rows.filter((d) => d.role === "received" && d.status === "pending");
+    const wait = rows.filter((d) => d.role === "sent" && d.status === "pending");
+    const done = rows.filter((d) => d.status !== "pending");
+
+    const rec = { win: 0, draw: 0, loss: 0 };
+    for (const d of done) if (d.status === "done") rec[outcome(d.my_score, d.my_time, d.their_score, d.their_time)]++;
+    $("#duel-record").innerHTML =
+      `<div class="stat"><span class="label">Victoires</span><span class="value" style="color:var(--good)">${rec.win}</span></div>` +
+      `<div class="stat"><span class="label">Nuls</span><span class="value">${rec.draw}</span></div>` +
+      `<div class="stat"><span class="label">Défaites</span><span class="value" style="color:var(--miss)">${rec.loss}</span></div>`;
+    $("#du-todo-n").textContent = todo.length || "";
+    $("#duel-badge").textContent = todo.length;
+    $("#duel-badge").hidden = todo.length === 0;
+
+    lists.todo.innerHTML = todo.length ? "" : `<div class="duel-empty">Aucun défi reçu pour l'instant.</div>`;
+    for (const d of todo) {
+      const card = document.createElement("div");
+      card.className = "duel-card todo";
+      card.innerHTML = `<div class="duel-info"><div class="duel-who">${esc(d.other)} vous défie !</div>` +
+        `<div class="duel-quiz">${quizLabel(d.mode, d.region)}</div></div>` +
+        `<button class="btn ghost-danger" data-act="no">Refuser</button><button class="btn primary" data-act="go">Relever le défi</button>`;
+      card.querySelector('[data-act="go"]').onclick = () =>
+        openGame(d.mode, d.region, { id: d.id, opponent: d.other }).then(startGame);
+      card.querySelector('[data-act="no"]').onclick = async () => {
+        if (!confirm(`Refuser le défi de ${d.other} ?`)) return;
+        await Online.declineDuel(d.id).catch(() => {});
+        loadDuels();
+      };
+      lists.todo.appendChild(card);
+    }
+
+    lists.wait.innerHTML = wait.length ? wait.map((d) =>
+      `<div class="duel-card"><div class="duel-info"><div class="duel-who">vs ${esc(d.other)}</div>` +
+      `<div class="duel-quiz">${quizLabel(d.mode, d.region)}</div></div>` +
+      `<div class="duel-score">${d.my_score} / ${d.total}<small>${fmt(d.my_time)} · son tour</small></div></div>`
+    ).join("") : `<div class="duel-empty">Aucun défi en attente.</div>`;
+
+    lists.done.innerHTML = done.length ? done.slice(0, 30).map((d) => {
+      if (d.status === "declined") {
+        return `<div class="duel-card declined"><div class="duel-info"><div class="duel-who">vs ${esc(d.other)}</div>` +
+          `<div class="duel-quiz">${quizLabel(d.mode, d.region)}</div></div><span class="duel-tag">Refusé</span></div>`;
+      }
+      const o = outcome(d.my_score, d.my_time, d.their_score, d.their_time);
+      return `<div class="duel-card ${o}"><div class="duel-info"><div class="duel-who">vs ${esc(d.other)}</div>` +
+        `<div class="duel-quiz">${quizLabel(d.mode, d.region)}</div></div>` +
+        `<div class="duel-score">${d.my_score} – ${d.their_score}<small>${fmt(d.my_time)} – ${fmt(d.their_time)}</small></div>` +
+        `<span class="duel-tag ${o}">${OUTCOME_TXT[o]}</span></div>`;
+    }).join("") : `<div class="duel-empty">Aucun duel terminé.</div>`;
+  }
+
+  async function startNewDuel(e) {
+    e.preventDefault();
+    const err = $("#duel-error");
+    err.textContent = "";
+    const name = $("#duel-opponent").value.trim();
+    if (!name) { err.textContent = "Indiquez le pseudo de votre adversaire."; return; }
+    if (name.toLowerCase() === (Online.pseudo() || "").toLowerCase()) {
+      err.textContent = "Vous ne pouvez pas vous défier vous-même !"; return;
+    }
+    $("#duel-go").disabled = true;
+    try {
+      const found = await Online.findPlayer(name);
+      if (!found) { err.textContent = "Aucun joueur ne porte ce pseudo."; return; }
+      await openGame($("#duel-mode").value, $("#duel-region").value, { opponent: found });
+      startGame();
+    } catch (x) {
+      err.textContent = x.message;
+    } finally {
+      $("#duel-go").disabled = false;
+    }
+  }
+
+  let searchTimer = null;
+  function suggestPlayers() {
+    clearTimeout(searchTimer);
+    const q = $("#duel-opponent").value.trim();
+    if (!q) return;
+    searchTimer = setTimeout(async () => {
+      const rows = await Online.searchPlayers(q).catch(() => []);
+      const me = (Online.pseudo() || "").toLowerCase();
+      $("#duel-players").innerHTML = rows.filter((r) => r.pseudo.toLowerCase() !== me)
+        .map((r) => `<option value="${esc(r.pseudo)}">`).join("");
+    }, 250);
+  }
+
+  async function reportDuel(duel, mode, region, sc, total, time) {
+    const box = $("#result-online");
+    box.textContent = "Envoi du duel…";
+    Online.submit(mode, region, sc, total, time).catch(() => {});
+    try {
+      if (duel.id) {
+        const res = await Online.playDuel(duel.id, sc, total, time);
+        const rows = await Online.duels();
+        const d = rows.find((r) => r.id === duel.id);
+        const vs = d ? ` (${sc} contre ${d.their_score}${sc === d.their_score ? `, ${fmt(time)} contre ${fmt(d.their_time)}` : ""})` : "";
+        box.innerHTML = res === "win" ? `⚔️ <b>Victoire</b> contre ${esc(duel.opponent)} !${vs}`
+          : res === "draw" ? `⚔️ <b>Égalité parfaite</b> avec ${esc(duel.opponent)} !${vs}`
+          : `⚔️ <b>Défaite</b> contre ${esc(duel.opponent)}…${vs}`;
+        $("#result-title").textContent = res === "win" ? "Duel gagné ! 🏆" : res === "draw" ? "Égalité !" : "Duel perdu";
+      } else {
+        await Online.createDuel(duel.opponent, mode, region, sc, total, time);
+        box.innerHTML = `⚔️ Défi envoyé à <b>${esc(duel.opponent)}</b> ! Le résultat apparaîtra dans l'onglet Duels.`;
+      }
+      refreshDuelBadge();
     } catch (err) {
       box.textContent = err.message;
     }
@@ -339,12 +499,12 @@
     timerId = null;
   }
 
-  async function openGame(mode, region) {
+  async function openGame(mode, region, duel = null) {
     stopTimer();
     const m = MODES[mode];
     const items = itemsFor(region);
     S = {
-      mode, region, items,
+      mode, region, items, duel,
       found: new Set(),
       results: new Map(), // mode carte : code -> found|ok|meh|miss
       started: false, ended: false,
@@ -373,9 +533,16 @@
     document.body.dataset.mode = mode;
     $("#menu").hidden = true;
     $("#ranking").hidden = true;
+    $("#duels").hidden = true;
     $("#result").hidden = true;
     $("#game").hidden = false;
     $("#timer-box").classList.remove("warn");
+    $("#duel-banner").hidden = !duel;
+    if (duel) {
+      $("#duel-banner").textContent = duel.id
+        ? `⚔️ Duel : vous relevez le défi de ${duel.opponent}`
+        : `⚔️ Duel : votre score sera envoyé à ${duel.opponent}`;
+    }
     $("#quiz-title").textContent = `${m.icon} ${m.label} · ${REGIONS[region]}`;
     $("#quiz-desc").textContent = mode === "carte"
       ? `Cliquez sur les ${items.length} pays un par un. 3 essais par pays.`
@@ -705,7 +872,8 @@
       if (k < 1) requestAnimationFrame(tick);
     };
     requestAnimationFrame(tick);
-    reportOnline(S.mode, S.region, sc, total, time);
+    if (S.duel) reportDuel(S.duel, S.mode, S.region, sc, total, time);
+    else reportOnline(S.mode, S.region, sc, total, time);
   }
 
   // ---------- Événements ----------
@@ -740,10 +908,20 @@
   $("#rk-mode").addEventListener("change", (e) => { RK.mode = e.target.value; loadRanking(); });
   $("#rk-region").addEventListener("change", (e) => { RK.region = e.target.value; loadRanking(); });
 
+  // Duels
+  $("#nav-duels").addEventListener("click", showDuels);
+  $("#du-back").addEventListener("click", showMenu);
+  $("#duel-form").addEventListener("submit", startNewDuel);
+  $("#duel-opponent").addEventListener("input", suggestPlayers);
+  $("#duel-mode").innerHTML = $("#rk-mode").innerHTML;
+  $("#duel-region").innerHTML = $("#rk-region").innerHTML;
+  $("#duel-region").value = "EU";
+  setInterval(() => { if (!document.hidden) refreshDuelBadge(); }, 60000);
+
   initMap();
   renderMenu();
   updatePlayerChip();
-  Online.refresh().then(updatePlayerChip).catch(() => {});
+  Online.refresh().then(() => { updatePlayerChip(); refreshDuelBadge(); }).catch(() => {});
   if (!Online.pseudo() && !localStorage.getItem("geoquiz:asked")) setTimeout(() => openPseudo(), 700);
   loadWorld().catch(() => {}); // préchargement
 })();

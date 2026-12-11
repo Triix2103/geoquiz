@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="fr">
 <head>
   <meta charset="utf-8">
@@ -10,13 +10,14 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=3">
+  <link rel="stylesheet" href="style.css?v=5">
 </head>
 <body data-mode="">
   <header class="topbar">
     <div class="topbar-inner">
       <a href="#" id="home-link" class="brand"><span class="logo">🌍</span>GéoQuiz</a>
       <div class="top-actions">
+        <button id="nav-duels" class="nav-btn">⚔️ <span>Duels</span><b id="duel-badge" class="badge-dot" hidden></b></button>
         <button id="nav-ranking" class="nav-btn">🏆 <span>Classement</span></button>
         <button id="player-chip" class="player-chip" title="Votre pseudo">👤 <span id="player-name">Choisir un pseudo</span></button>
       </div>
@@ -42,6 +43,7 @@
       <div class="game-head">
         <button id="back" class="back-btn" title="Retour aux quiz">←</button>
         <div class="game-title">
+          <div id="duel-banner" class="duel-banner" hidden></div>
           <h2 id="quiz-title"></h2>
           <p id="quiz-desc" class="muted"></p>
         </div>
@@ -101,6 +103,49 @@
       <div class="rk-me" id="rk-me"></div>
       <div class="rk-table-wrap"><table class="rk-table" id="rk-table"></table></div>
     </section>
+
+    <!-- Duels -->
+    <section id="duels" hidden>
+      <div class="game-head">
+        <button id="du-back" class="back-btn" title="Retour aux quiz">←</button>
+        <div class="game-title">
+          <h2>⚔️ Duels</h2>
+          <p class="muted">Défiez un joueur : vous jouez d'abord, puis il joue le même quiz. Le meilleur score gagne (à égalité, le plus rapide).</p>
+        </div>
+        <div class="stats" id="duel-record"></div>
+      </div>
+
+      <div id="du-login" class="rk-me" hidden></div>
+
+      <div id="du-main">
+        <form id="duel-form" class="duel-new" autocomplete="off">
+          <h3>Nouveau défi</h3>
+          <div class="duel-fields">
+            <label>Adversaire
+              <input id="duel-opponent" class="field" list="duel-players" maxlength="20" placeholder="Pseudo du joueur" spellcheck="false">
+              <datalist id="duel-players"></datalist>
+            </label>
+            <label>Quiz <select id="duel-mode" class="field"></select></label>
+            <label>Région <select id="duel-region" class="field"></select></label>
+            <button type="submit" class="btn primary" id="duel-go">⚔️ Jouer et défier</button>
+          </div>
+          <p id="duel-error" class="form-error"></p>
+        </form>
+
+        <div class="duel-cols">
+          <div>
+            <h3 class="duel-h">🔥 À vous de jouer <span id="du-todo-n" class="pill"></span></h3>
+            <div id="du-todo" class="duel-list"></div>
+          </div>
+          <div>
+            <h3 class="duel-h">⏳ En attente de l'adversaire</h3>
+            <div id="du-wait" class="duel-list"></div>
+          </div>
+        </div>
+        <h3 class="duel-h">📜 Duels terminés</h3>
+        <div id="du-done" class="duel-list"></div>
+      </div>
+    </section>
   </main>
 
   <!-- Pseudo -->
@@ -145,8 +190,8 @@
 
   <script src="https://cdn.jsdelivr.net/npm/d3@7/dist/d3.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/topojson-client@3/dist/topojson-client.min.js"></script>
-  <script src="data.js?v=3"></script>
-  <script src="online.js?v=3"></script>
-  <script src="app.js?v=4"></script>
+  <script src="data.js?v=5"></script>
+  <script src="online.js?v=5"></script>
+  <script src="app.js?v=5"></script>
 </body>
 </html>

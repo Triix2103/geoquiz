@@ -10,6 +10,11 @@ const Online = (() => {
     pseudo_pris: "Ce pseudo est déjà pris.",
     pseudo_longueur: "Le pseudo doit faire entre 3 et 20 caractères.",
     pseudo_caracteres: "Lettres, chiffres, espaces, « . », « _ » et « - » uniquement.",
+    adversaire_inconnu: "Aucun joueur ne porte ce pseudo.",
+    duel_soi_meme: "Vous ne pouvez pas vous défier vous-même !",
+    trop_de_duels: "Vous avez déjà 30 défis en attente.",
+    duel_introuvable: "Ce duel n'existe plus.",
+    duel_termine: "Ce duel est déjà terminé.",
   };
 
   function uuid() {
@@ -69,10 +74,22 @@ const Online = (() => {
     rpc("get_leaderboard", { p_mode: mode, p_region: region, p_limit: limit });
   const global = (limit = 50) => rpc("get_global_ranking", { p_limit: limit });
 
-  function logout() {
-    localStorage.removeItem(K_TOKEN);
-    localStorage.removeItem(K_PSEUDO);
-  }
+  // ---------- Duels ----------
+  const t10 = (x) => Math.round(x * 10) / 10;
+  const findPlayer = (name) => rpc("find_player", { p_pseudo: name });
+  const searchPlayers = (q) => rpc("search_players", { p_query: q, p_limit: 8 });
+  const duels = () => (token() ? rpc("get_duels", { p_token: token() }) : Promise.resolve([]));
+  const createDuel = (opponent, mode, region, score, total, time) =>
+    rpc("create_duel", {
+      p_token: token(), p_opponent: opponent, p_mode: mode, p_region: region,
+      p_score: score, p_total: total, p_time: t10(time),
+    });
+  const playDuel = (id, score, total, time) =>
+    rpc("play_duel", { p_token: token(), p_id: id, p_score: score, p_total: total, p_time: t10(time) });
+  const declineDuel = (id) => rpc("decline_duel", { p_token: token(), p_id: id });
 
-  return { token, pseudo, register, refresh, submit, leaderboard, global, logout };
+  return {
+    token, pseudo, register, refresh, submit, leaderboard, global,
+    findPlayer, searchPlayers, duels, createDuel, playDuel, declineDuel,
+  };
 })();
