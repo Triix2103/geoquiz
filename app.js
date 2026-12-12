@@ -282,14 +282,25 @@
     loadDuels();
   }
 
+  // Duels où c'est à moi d'agir : invitation reçue à accepter, ou duel accepté pas encore joué
+  const isTodo = (d) => (d.status === "invited" && d.role === "received") || (d.status === "accepted" && !d.i_played);
+
   async function refreshDuelBadge() {
     const badge = $("#duel-badge");
     if (!Online.pseudo()) { badge.hidden = true; return; }
     try {
-      const n = (await Online.duels()).filter((d) => d.role === "received" && d.status === "pending").length;
+      const n = (await Online.duels()).filter(isTodo).length;
       badge.textContent = n;
       badge.hidden = n === 0;
     } catch { badge.hidden = true; }
+  }
+
+  function duelCard(d, cls, who, right) {
+    const card = document.createElement("div");
+    card.className = "duel-card " + cls;
+    card.innerHTML = `<div class="duel-info"><div class="duel-who">${who}</div>` +
+      `<div class="duel-quiz">${quizLabel(d.mode, d.region)}</div></div>${right}`;
+    return card;
   }
 
   async function loadDuels() {
@@ -308,12 +319,12 @@
     try {
       rows = await Online.duels();
     } catch (err) {
-      for (const el of Object.values(lists)) el.innerHTML = `<div class="duel-empty">${esc(err.message)}</div>`;
+      for (const el of Object.values(lists)) el.innerHTML = `<div class="duel-empty">${errText(err)}</div>`;
       return;
     }
-    const todo = rows.filter((d) => d.role === "received" && d.status === "pending");
-    const wait = rows.filter((d) => d.role === "sent" && d.status === "pending");
-    const done = rows.filter((d) => d.status !== "pending");
+    const todo = rows.filter(isTodo);
+    const wait = rows.filter((d) => !isTodo(d) && (d.status === "invited" || d.status === "accepted"));
+    const done = rows.filter((d) => ["done", "declined", "cancelled"].includes(d.status));
 
     const rec = { win: 0, draw: 0, loss: 0 };
     for (const d of done) if (d.status === "done") rec[outcome(d.my_score, d.my_time, d.their_score, d.their_time)]++;
@@ -325,33 +336,54 @@
     $("#duel-badge").textContent = todo.length;
     $("#duel-badge").hidden = todo.length === 0;
 
+    const act = async (fn) => {
+      try { await fn(); } catch (err) { alert(err.message); }
+      loadDuels();
+    };
+
+    // À vous de jouer : accepter / refuser une invitation, ou jouer un duel accepté
     lists.todo.innerHTML = todo.length ? "" : `<div class="duel-empty">${t("du.noTodo")}</div>`;
     for (const d of todo) {
-      const card = document.createElement("div");
-      card.className = "duel-card todo";
-      card.innerHTML = `<div class="duel-info"><div class="duel-who">${t("du.challenges", { name: esc(d.other) })}</div>` +
-        `<div class="duel-quiz">${quizLabel(d.mode, d.region)}</div></div>` +
-        `<button class="btn ghost-danger" data-act="no">${t("du.decline")}</button><button class="btn primary" data-act="go">${t("du.accept")}</button>`;
-      card.querySelector('[data-act="go"]').onclick = () =>
-        openGame(d.mode, d.region, { id: d.id, opponent: d.other }).then(startGame);
-      card.querySelector('[data-act="no"]').onclick = async () => {
-        if (!confirm(t("du.confirmDecline", { name: d.other }))) return;
-        await Online.declineDuel(d.id).catch(() => {});
-        loadDuels();
-      };
+      let card;
+      if (d.status === "invited") {
+        card = duelCard(d, "todo", t("du.invites", { name: esc(d.other) }),
+          `<button class="btn ghost-danger" data-act="no">${t("du.decline")}</button>` +
+          `<button class="btn primary" data-act="yes">✔ ${t("du.accept")}</button>`);
+        card.querySelector('[data-act="yes"]').onclick = () => act(() => Online.respondDuel(d.id, true));
+        card.querySelector('[data-act="no"]').onclick = () => {
+          if (confirm(t("du.confirmDecline", { name: d.other }))) act(() => Online.respondDuel(d.id, false));
+        };
+      } else {
+        const status = d.they_played ? t("du.theyPlayed", { name: esc(d.other) }) : t("du.ready", { name: esc(d.other) });
+        card = duelCard(d, "todo", status, `<button class="btn primary" data-act="play">${t("du.play")}</button>`);
+        card.querySelector('[data-act="play"]').onclick = () => openGame(d.mode, d.region, { id: d.id, opponent: d.other });
+      }
       lists.todo.appendChild(card);
     }
 
-    lists.wait.innerHTML = wait.length ? wait.map((d) =>
-      `<div class="duel-card"><div class="duel-info"><div class="duel-who">vs ${esc(d.other)}</div>` +
-      `<div class="duel-quiz">${quizLabel(d.mode, d.region)}</div></div>` +
-      `<div class="duel-score">${d.my_score} / ${d.total}<small>${fmt(d.my_time)} · ${t("du.theirTurn")}</small></div></div>`
-    ).join("") : `<div class="duel-empty">${t("du.noWait")}</div>`;
+    // En attente : invitation envoyée sans réponse, ou j'ai joué et l'autre pas encore
+    lists.wait.innerHTML = wait.length ? "" : `<div class="duel-empty">${t("du.noWait")}</div>`;
+    for (const d of wait) {
+      let card;
+      if (d.status === "invited") {
+        card = duelCard(d, "", t("du.invited", { name: esc(d.other) }),
+          `<span class="duel-score"><small>${t("du.waitAnswer")}</small></span>` +
+          `<button class="btn ghost-danger" data-act="cancel">${t("du.cancel")}</button>`);
+        card.querySelector('[data-act="cancel"]').onclick = () => {
+          if (confirm(t("du.confirmCancel", { name: d.other }))) act(() => Online.cancelDuel(d.id));
+        };
+      } else {
+        card = duelCard(d, "", `vs ${esc(d.other)}`,
+          `<div class="duel-score">${d.my_score} / ${d.total}<small>${fmt(d.my_time)} · ${t("du.theirTurn")}</small></div>`);
+      }
+      lists.wait.appendChild(card);
+    }
 
     lists.done.innerHTML = done.length ? done.slice(0, 30).map((d) => {
-      if (d.status === "declined") {
+      if (d.status !== "done") {
         return `<div class="duel-card declined"><div class="duel-info"><div class="duel-who">vs ${esc(d.other)}</div>` +
-          `<div class="duel-quiz">${quizLabel(d.mode, d.region)}</div></div><span class="duel-tag">${t("du.declined")}</span></div>`;
+          `<div class="duel-quiz">${quizLabel(d.mode, d.region)}</div></div>` +
+          `<span class="duel-tag">${t(d.status === "declined" ? "du.declined" : "du.cancelled")}</span></div>`;
       }
       const o = outcome(d.my_score, d.my_time, d.their_score, d.their_time);
       return `<div class="duel-card ${o}"><div class="duel-info"><div class="duel-who">vs ${esc(d.other)}</div>` +
@@ -361,10 +393,12 @@
     }).join("") : `<div class="duel-empty">${t("du.noDone")}</div>`;
   }
 
+  // Nouveau défi : envoie seulement une invitation ; personne ne joue avant qu'elle soit acceptée
   async function startNewDuel(e) {
     e.preventDefault();
     const err = $("#duel-error");
     err.textContent = "";
+    err.classList.remove("ok");
     const name = $("#duel-opponent").value.trim();
     if (!name) { err.textContent = t("du.needName"); return; }
     if (name.toLowerCase() === (Online.pseudo() || "").toLowerCase()) {
@@ -374,8 +408,11 @@
     try {
       const found = await Online.findPlayer(name);
       if (!found) { err.textContent = t("err.adversaire_inconnu"); return; }
-      await openGame($("#duel-mode").value, $("#duel-region").value, { opponent: found });
-      startGame();
+      await Online.createDuel(found, $("#duel-mode").value, $("#duel-region").value);
+      $("#duel-opponent").value = "";
+      err.classList.add("ok");
+      err.textContent = t("du.sentOk", { name: found });
+      loadDuels();
     } catch (x) {
       err.textContent = x.message;
     } finally {
@@ -400,8 +437,10 @@
     setOnline(() => t("du.sending"));
     Online.submit(mode, region, sc, total, time).catch(() => {});
     try {
-      if (duel.id) {
-        const res = await Online.playDuel(duel.id, sc, total, time);
+      const res = await Online.playDuel(duel.id, sc, total, time);
+      if (res === "waiting") {
+        setOnline(() => t("du.waiting", { name: esc(duel.opponent) }));
+      } else {
         const rows = await Online.duels();
         const d = rows.find((r) => r.id === duel.id);
         const vs = () => d ? t("du.vs", {
@@ -412,9 +451,6 @@
         setOnline(() => t("du.res" + key, { name: esc(duel.opponent), vs: vs() }));
         $("#result-title").textContent = t("du.title" + key);
         if (S && S.res) S.res.duelKey = key;
-      } else {
-        await Online.createDuel(duel.opponent, mode, region, sc, total, time);
-        setOnline(() => t("du.sent", { name: esc(duel.opponent) }));
       }
       refreshDuelBadge();
     } catch (err) {
@@ -598,7 +634,7 @@
     const { mode, region, items, duel } = S;
     const m = MODES[mode];
     if (duel) {
-      $("#duel-banner").textContent = t(duel.id ? "duel.bannerAccept" : "duel.bannerSend", { name: duel.opponent });
+      $("#duel-banner").textContent = t("duel.banner", { name: duel.opponent });
     }
     $("#quiz-title").textContent = quizLabel(mode, region);
     $("#quiz-desc").textContent = mode === "carte"

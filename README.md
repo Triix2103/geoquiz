@@ -26,9 +26,12 @@ Chaque fin de partie envoie son meilleur score ; le bouton **🏆 Classement** a
 
 ## Duels
 
-L'onglet **⚔️ Duels** permet de défier un joueur par son pseudo sur n'importe quel quiz :
-le challenger joue d'abord, puis l'adversaire reçoit le défi (pastille rouge sur l'onglet) et joue le même quiz.
-Le meilleur score gagne, et à égalité, le plus rapide. Le score du challenger reste caché tant que l'adversaire n'a pas joué.
+L'onglet **⚔️ Duels** permet d'inviter un joueur par son pseudo sur n'importe quel quiz :
+1. on envoie une **invitation** (on peut l'annuler tant qu'elle n'a pas de réponse) ;
+2. l'adversaire la reçoit (pastille rouge sur l'onglet) et l'**accepte** ou la **refuse** ;
+3. une fois acceptée, chacun joue le même quiz quand il veut.
+
+Le meilleur score gagne, et à égalité, le plus rapide. Les scores restent cachés jusqu'à ce que les deux aient joué.
 L'onglet affiche aussi le bilan victoires / nuls / défaites et l'historique des duels.
 
 Les scores sont stockés dans une base [Supabase](https://supabase.com) (offre gratuite). Les tables ne sont pas

@@ -8,7 +8,7 @@ const Online = (() => {
 
   // Codes d'erreur renvoyés par le serveur (messages traduits dans i18n.js)
   const ERRORS = ["pseudo_pris", "pseudo_longueur", "pseudo_caracteres", "adversaire_inconnu",
-    "duel_soi_meme", "trop_de_duels", "duel_introuvable", "duel_termine"];
+    "duel_soi_meme", "trop_de_duels", "duel_introuvable", "duel_termine", "duel_pas_accepte", "duel_deja_joue"];
 
   function uuid() {
     if (crypto.randomUUID) return crypto.randomUUID();
@@ -72,17 +72,16 @@ const Online = (() => {
   const findPlayer = (name) => rpc("find_player", { p_pseudo: name });
   const searchPlayers = (q) => rpc("search_players", { p_query: q, p_limit: 8 });
   const duels = () => (token() ? rpc("get_duels", { p_token: token() }) : Promise.resolve([]));
-  const createDuel = (opponent, mode, region, score, total, time) =>
-    rpc("create_duel", {
-      p_token: token(), p_opponent: opponent, p_mode: mode, p_region: region,
-      p_score: score, p_total: total, p_time: t10(time),
-    });
+  // Une invitation : l'adversaire doit l'accepter avant que quiconque joue
+  const createDuel = (opponent, mode, region) =>
+    rpc("create_duel", { p_token: token(), p_opponent: opponent, p_mode: mode, p_region: region });
+  const respondDuel = (id, accept) => rpc("respond_duel", { p_token: token(), p_id: id, p_accept: accept });
+  const cancelDuel = (id) => rpc("cancel_duel", { p_token: token(), p_id: id });
   const playDuel = (id, score, total, time) =>
     rpc("play_duel", { p_token: token(), p_id: id, p_score: score, p_total: total, p_time: t10(time) });
-  const declineDuel = (id) => rpc("decline_duel", { p_token: token(), p_id: id });
 
   return {
     token, pseudo, register, refresh, submit, leaderboard, global,
-    findPlayer, searchPlayers, duels, createDuel, playDuel, declineDuel,
+    findPlayer, searchPlayers, duels, createDuel, respondDuel, cancelDuel, playDuel,
   };
 })();

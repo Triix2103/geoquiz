@@ -471,3 +471,5 @@ footer a { color: inherit; }
   .cells { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); }
   .flags { grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); }
 }
+
+.form-error.ok { color: var(--good); }
