@@ -232,17 +232,90 @@ const MICROSTATES = {
   to: [-175.2, -21.18], tv: [179.2, -8.52],
 };
 
+// Noms anglais : "code": "Name;alias|Capital;alias"
+const EN = {
+  dz: "Algeria|Algiers", ao: "Angola|Luanda", bj: "Benin|Porto-Novo", bw: "Botswana|Gaborone",
+  bf: "Burkina Faso;Burkina|Ouagadougou", bi: "Burundi|Gitega;Bujumbura", cv: "Cape Verde;Cabo Verde|Praia",
+  cm: "Cameroon|Yaounde", cf: "Central African Republic;CAR|Bangui", td: "Chad|N'Djamena",
+  km: "Comoros|Moroni", cg: "Republic of the Congo;Congo;Congo-Brazzaville|Brazzaville",
+  cd: "Democratic Republic of the Congo;DR Congo;DRC;Congo-Kinshasa;Zaire|Kinshasa",
+  ci: "Ivory Coast;Cote d'Ivoire|Yamoussoukro", dj: "Djibouti|Djibouti", eg: "Egypt|Cairo",
+  gq: "Equatorial Guinea|Malabo;Ciudad de la Paz", er: "Eritrea|Asmara", sz: "Eswatini;Swaziland|Mbabane;Lobamba",
+  et: "Ethiopia|Addis Ababa", ga: "Gabon|Libreville", gm: "Gambia;The Gambia|Banjul", gh: "Ghana|Accra",
+  gn: "Guinea|Conakry", gw: "Guinea-Bissau|Bissau", ke: "Kenya|Nairobi", ls: "Lesotho|Maseru",
+  lr: "Liberia|Monrovia", ly: "Libya|Tripoli", mg: "Madagascar|Antananarivo", mw: "Malawi|Lilongwe",
+  ml: "Mali|Bamako", mr: "Mauritania|Nouakchott", mu: "Mauritius|Port Louis", ma: "Morocco|Rabat",
+  mz: "Mozambique|Maputo", na: "Namibia|Windhoek", ne: "Niger|Niamey", ng: "Nigeria|Abuja",
+  rw: "Rwanda|Kigali", st: "Sao Tome and Principe|Sao Tome", sn: "Senegal|Dakar", sc: "Seychelles|Victoria",
+  sl: "Sierra Leone|Freetown", so: "Somalia|Mogadishu", za: "South Africa|Pretoria;Cape Town;Bloemfontein",
+  ss: "South Sudan|Juba", sd: "Sudan|Khartoum", tz: "Tanzania|Dodoma", tg: "Togo|Lome", tn: "Tunisia|Tunis",
+  ug: "Uganda|Kampala", zm: "Zambia|Lusaka", zw: "Zimbabwe|Harare",
+
+  al: "Albania|Tirana", ad: "Andorra|Andorra la Vella", at: "Austria|Vienna", by: "Belarus|Minsk",
+  be: "Belgium|Brussels", ba: "Bosnia and Herzegovina;Bosnia|Sarajevo", bg: "Bulgaria|Sofia",
+  hr: "Croatia|Zagreb", cy: "Cyprus|Nicosia", cz: "Czechia;Czech Republic|Prague", dk: "Denmark|Copenhagen",
+  ee: "Estonia|Tallinn", fi: "Finland|Helsinki", fr: "France|Paris", de: "Germany|Berlin", gr: "Greece|Athens",
+  hu: "Hungary|Budapest", is: "Iceland|Reykjavik", ie: "Ireland|Dublin", it: "Italy|Rome", xk: "Kosovo|Pristina",
+  lv: "Latvia|Riga", li: "Liechtenstein|Vaduz", lt: "Lithuania|Vilnius", lu: "Luxembourg|Luxembourg",
+  mt: "Malta|Valletta", md: "Moldova|Chisinau", mc: "Monaco|Monaco", me: "Montenegro|Podgorica",
+  nl: "Netherlands;Holland|Amsterdam", mk: "North Macedonia;Macedonia|Skopje", no: "Norway|Oslo",
+  pl: "Poland|Warsaw", pt: "Portugal|Lisbon", ro: "Romania|Bucharest", ru: "Russia|Moscow",
+  sm: "San Marino|San Marino", rs: "Serbia|Belgrade", sk: "Slovakia|Bratislava", si: "Slovenia|Ljubljana",
+  es: "Spain|Madrid", se: "Sweden|Stockholm", ch: "Switzerland|Bern;Berne", ua: "Ukraine|Kyiv;Kiev",
+  gb: "United Kingdom;UK;Great Britain;Britain|London", va: "Vatican City;Vatican;Holy See|Vatican City;Vatican",
+
+  af: "Afghanistan|Kabul", am: "Armenia|Yerevan", az: "Azerbaijan|Baku", bh: "Bahrain|Manama",
+  bd: "Bangladesh|Dhaka", bt: "Bhutan|Thimphu", bn: "Brunei|Bandar Seri Begawan", kh: "Cambodia|Phnom Penh",
+  cn: "China|Beijing;Peking", ge: "Georgia|Tbilisi", in: "India|New Delhi", id: "Indonesia|Jakarta",
+  ir: "Iran|Tehran", iq: "Iraq|Baghdad", il: "Israel|Jerusalem;Tel Aviv", jp: "Japan|Tokyo",
+  jo: "Jordan|Amman", kz: "Kazakhstan|Astana", kw: "Kuwait|Kuwait City;Kuwait", kg: "Kyrgyzstan|Bishkek",
+  la: "Laos|Vientiane", lb: "Lebanon|Beirut", my: "Malaysia|Kuala Lumpur", mv: "Maldives|Male",
+  mn: "Mongolia|Ulaanbaatar;Ulan Bator", mm: "Myanmar;Burma|Naypyidaw;Nay Pyi Taw", np: "Nepal|Kathmandu",
+  kp: "North Korea|Pyongyang", om: "Oman|Muscat", pk: "Pakistan|Islamabad", ps: "Palestine|Ramallah;East Jerusalem",
+  ph: "Philippines|Manila", qa: "Qatar|Doha", sa: "Saudi Arabia|Riyadh", sg: "Singapore|Singapore",
+  kr: "South Korea|Seoul", lk: "Sri Lanka|Sri Jayawardenepura Kotte;Kotte;Colombo", sy: "Syria|Damascus",
+  tw: "Taiwan|Taipei", tj: "Tajikistan|Dushanbe", th: "Thailand|Bangkok", tl: "East Timor;Timor-Leste|Dili",
+  tr: "Turkey;Turkiye|Ankara", tm: "Turkmenistan|Ashgabat", ae: "United Arab Emirates;UAE|Abu Dhabi",
+  uz: "Uzbekistan|Tashkent", vn: "Vietnam|Hanoi", ye: "Yemen|Sanaa;Sana'a",
+
+  ag: "Antigua and Barbuda|Saint John's;St. John's", bs: "Bahamas|Nassau", bb: "Barbados|Bridgetown",
+  bz: "Belize|Belmopan", ca: "Canada|Ottawa", cr: "Costa Rica|San Jose", cu: "Cuba|Havana", dm: "Dominica|Roseau",
+  do: "Dominican Republic|Santo Domingo", sv: "El Salvador|San Salvador", gd: "Grenada|St. George's;Saint George's",
+  gt: "Guatemala|Guatemala City;Guatemala", ht: "Haiti|Port-au-Prince", hn: "Honduras|Tegucigalpa",
+  jm: "Jamaica|Kingston", mx: "Mexico|Mexico City", ni: "Nicaragua|Managua", pa: "Panama|Panama City;Panama",
+  kn: "Saint Kitts and Nevis;St Kitts and Nevis|Basseterre", lc: "Saint Lucia;St Lucia|Castries",
+  vc: "Saint Vincent and the Grenadines;St Vincent and the Grenadines|Kingstown",
+  tt: "Trinidad and Tobago|Port of Spain", us: "United States;USA;US;America|Washington;Washington DC",
+
+  ar: "Argentina|Buenos Aires", bo: "Bolivia|Sucre;La Paz", br: "Brazil|Brasilia", cl: "Chile|Santiago",
+  co: "Colombia|Bogota", ec: "Ecuador|Quito", gy: "Guyana|Georgetown", py: "Paraguay|Asuncion", pe: "Peru|Lima",
+  sr: "Suriname|Paramaribo", uy: "Uruguay|Montevideo", ve: "Venezuela|Caracas",
+
+  au: "Australia|Canberra", fj: "Fiji|Suva", ki: "Kiribati|Tarawa;South Tarawa", mh: "Marshall Islands|Majuro",
+  fm: "Micronesia|Palikir", nr: "Nauru|Yaren", nz: "New Zealand|Wellington", pw: "Palau|Ngerulmud",
+  pg: "Papua New Guinea|Port Moresby", ws: "Samoa|Apia", sb: "Solomon Islands|Honiara", to: "Tonga|Nuku'alofa",
+  tv: "Tuvalu|Funafuti", vu: "Vanuatu|Port Vila",
+};
+
 const COUNTRIES = RAW_COUNTRIES.map((line) => {
   const [num, code, names, capitals, cont] = line.split("|");
   const n = names.split(";");
   const c = capitals.split(";");
+  const [enNames, enCaps] = EN[code].split("|");
+  const ne = enNames.split(";");
+  const ce = enCaps.split(";");
   return {
     num: num === "---" ? null : num,
     code,
-    name: n[0],
-    aliases: n,
-    capital: c[0],
-    capAliases: c,
+    nameFr: n[0],
+    nameEn: ne[0],
+    capitalFr: c[0],
+    capitalEn: ce[0],
+    // Le nom affiché suit la langue de la page ; les réponses sont acceptées dans les deux langues.
+    get name() { return getLang() === "en" ? this.nameEn : this.nameFr; },
+    get capital() { return getLang() === "en" ? this.capitalEn : this.capitalFr; },
+    aliases: [...n, ...ne],
+    capAliases: [...c, ...ce],
     cont,
     dot: MICROSTATES[code] || null,
   };

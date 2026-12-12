@@ -35,6 +35,12 @@ Les scores sont stockés dans une base [Supabase](https://supabase.com) (offre g
 accessibles directement : tout passe par des fonctions SQL qui vérifient chaque envoi (voir `online.js`).
 Changer de navigateur ou vider ses données de site fait perdre le pseudo associé.
 
+## Français / English
+
+Le sélecteur **FR | EN** en haut à droite traduit toute la page à la volée, noms des pays et des capitales compris,
+même au milieu d'une partie. Le choix est mémorisé ; à la première visite, la langue du navigateur est utilisée.
+Les réponses sont acceptées dans les deux langues (« Allemagne » comme « Germany », « Londres » comme « London »).
+
 ## Mettre en ligne sur GitHub Pages
 
 1. Créez un dépôt sur GitHub (par ex. `geoquiz`).
@@ -55,7 +61,8 @@ Changer de navigateur ou vider ses données de site fait perdre le pseudo associ
 - `index.html` — la page
 - `style.css` — le style
 - `app.js` — la logique du jeu
-- `data.js` — les pays, alias acceptés et capitales (facile à modifier)
+- `data.js` — les pays, alias acceptés et capitales, en français et en anglais (facile à modifier)
+- `i18n.js` — les textes du site en français et en anglais
 - `online.js` — pseudo et classement en ligne (Supabase)
 
 ## Crédits

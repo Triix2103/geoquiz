@@ -5,13 +5,22 @@
   const WORLD_URL = "https://cdn.jsdelivr.net/npm/world-atlas@2/countries-50m.json";
   const W = 960, H = 520;
 
+  // Les libellés suivent la langue choisie (getters)
+  const mkMode = (key, icon, secs, map) => ({
+    icon, secs, map,
+    get label() { return t("mode." + key); },
+    get desc() { return t("mode." + key + ".desc"); },
+  });
   const MODES = {
-    pays:      { label: "Pays",      icon: "🗺️", desc: "Nommez tous les pays de la région.", secs: 6, map: true },
-    capitales: { label: "Capitales", icon: "🏛️", desc: "Donnez la capitale de chaque pays.", secs: 7, map: true },
-    drapeaux:  { label: "Drapeaux",  icon: "🏳️", desc: "Reconnaissez chaque drapeau.",       secs: 6, map: false },
-    carte:     { label: "Localiser", icon: "📍", desc: "Cliquez sur le pays demandé.",        secs: 0, map: true },
+    pays: mkMode("pays", "🗺️", 6, true),
+    capitales: mkMode("capitales", "🏛️", 7, true),
+    drapeaux: mkMode("drapeaux", "🏳️", 6, false),
+    carte: mkMode("carte", "📍", 0, true),
   };
-  const REGIONS = { WORLD: "Monde", ...CONTINENTS };
+  const REGIONS = {};
+  for (const k of ["WORLD", ...Object.keys(CONTINENTS)]) {
+    Object.defineProperty(REGIONS, k, { enumerable: true, get: () => t("region." + k) });
+  }
   // Cadrage de la carte : [lonMin, latMin, lonMax, latMax] + rotation éventuelle
   const VIEWS = {
     WORLD: { bbox: [-170, -56, 180, 80] },
@@ -33,7 +42,7 @@
       .normalize("NFD").replace(/[̀-ͯ]/g, "")
       .replace(/œ/g, "oe").replace(/æ/g, "ae")
       .trim()
-      .replace(/^(l'|l’|la |le |les )/, "")
+      .replace(/^(l'|l’|la |le |les |the )/, "")
       .replace(/[^a-z0-9]/g, "");
   }
   const fmt = (s) => {
@@ -48,7 +57,7 @@
     }
     return a;
   };
-  const byName = (a, b) => a.name.localeCompare(b.name, "fr");
+  const byName = (a, b) => a.name.localeCompare(b.name, getLang());
   const esc = (s) => s.replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[ch]));
   const bestKey = (mode, region) => `geoquiz:${mode}:${region}`;
   const getBest = (mode, region) => {
@@ -88,9 +97,9 @@
       root.appendChild(card);
     }
     $("#hero-stats").innerHTML =
-      `<div class="hstat"><b>${played}<small style="font-size:.9rem;opacity:.6"> / ${total}</small></b><span>quiz joués</span></div>` +
-      `<div class="hstat"><b>${played ? Math.round(sumPct / played) : 0} %</b><span>score moyen</span></div>` +
-      `<div class="hstat"><b>${perfect}</b><span>sans faute ★</span></div>`;
+      `<div class="hstat"><b>${played}<small style="font-size:.9rem;opacity:.6"> / ${total}</small></b><span>${t("hero.played")}</span></div>` +
+      `<div class="hstat"><b>${played ? Math.round(sumPct / played) : 0} %</b><span>${t("hero.avg")}</span></div>` +
+      `<div class="hstat"><b>${perfect}</b><span>${t("hero.perfect")}</span></div>`;
   }
 
   function showMenu() {
@@ -110,7 +119,7 @@
   // ---------- Joueur ----------
   function updatePlayerChip() {
     const p = Online.pseudo();
-    $("#player-name").textContent = p || "Choisir un pseudo";
+    $("#player-name").textContent = p || t("chip.none");
     $("#player-chip").classList.toggle("anon", !p);
   }
 
@@ -118,7 +127,7 @@
   function openPseudo(then) {
     onPseudoDone = then || null;
     const p = Online.pseudo();
-    $("#pseudo-title").textContent = p ? "Changer de pseudo" : "Choisissez votre pseudo";
+    $("#pseudo-title").textContent = t(p ? "ps.change" : "ps.choose");
     $("#pseudo-input").value = p || "";
     $("#pseudo-error").textContent = "";
     $("#pseudo-modal").hidden = false;
@@ -187,62 +196,70 @@
     $("#rk-region").value = RK.region;
     document.body.dataset.mode = RK.tab === "quiz" ? RK.mode : "";
     $("#rk-sub").textContent = RK.tab === "global"
-      ? "Points = somme de vos meilleurs pourcentages sur les 28 quiz (max 2800)."
-      : `${MODES[RK.mode].icon} ${MODES[RK.mode].label} · ${REGIONS[RK.region]} : meilleur score, puis meilleur temps.`;
+      ? t("rk.subGlobal")
+      : t("rk.subQuiz", { quiz: quizLabel(RK.mode, RK.region) });
     const me = Online.pseudo();
     $("#rk-me").innerHTML = me ? "" :
-      `Vous n'êtes pas encore au classement. <button class="link-btn" id="rk-join">Choisir un pseudo</button>`;
+      `${t("rk.notRanked")} <button class="link-btn" id="rk-join">${t("chip.none")}</button>`;
     const join = $("#rk-join");
     if (join) join.onclick = () => openPseudo();
 
     const table = $("#rk-table");
-    table.innerHTML = `<tr><td class="rk-empty"><span class="spinner" style="display:inline-block;vertical-align:middle"></span> Chargement…</td></tr>`;
+    table.innerHTML = `<tr><td class="rk-empty"><span class="spinner" style="display:inline-block;vertical-align:middle"></span> ${t("rk.loading")}</td></tr>`;
     const tab = RK.tab, mode = RK.mode, region = RK.region;
     try {
       const rows = tab === "global" ? await Online.global(100) : await Online.leaderboard(mode, region, 100);
       if (tab !== RK.tab || mode !== RK.mode || region !== RK.region) return;
       if (!rows.length) {
-        table.innerHTML = `<tr><td class="rk-empty">${tab === "global" ? "Personne n'est encore classé." : "Personne n'a encore joué ce quiz."} Soyez le premier !</td></tr>`;
+        table.innerHTML = `<tr><td class="rk-empty">${t(tab === "global" ? "rk.emptyGlobal" : "rk.emptyQuiz")}</td></tr>`;
         return;
       }
       if (tab === "global") {
-        table.innerHTML = `<tr><th>Rang</th><th>Joueur</th><th class="num">Points</th><th class="num">Quiz</th><th class="num">★</th></tr>` +
+        table.innerHTML = `<tr><th>${t("rk.rank")}</th><th>${t("rk.player")}</th><th class="num">${t("rk.points")}</th><th class="num">${t("rk.quizzes")}</th><th class="num">★</th></tr>` +
           rows.map((r) => `<tr class="${r.pseudo === me ? "me" : ""}"><td class="rank">${medal(r.rank)}</td><td>${esc(r.pseudo)}</td>` +
             `<td class="num">${r.points}</td><td class="num">${r.quizzes}</td><td class="num">${r.perfect}</td></tr>`).join("");
       } else {
-        table.innerHTML = `<tr><th>Rang</th><th>Joueur</th><th class="num">Score</th><th class="num">Temps</th></tr>` +
+        table.innerHTML = `<tr><th>${t("rk.rank")}</th><th>${t("rk.player")}</th><th class="num">${t("rk.score")}</th><th class="num">${t("rk.time")}</th></tr>` +
           rows.map((r) => `<tr class="${r.pseudo === me ? "me" : ""}"><td class="rank">${medal(r.rank)}</td><td>${esc(r.pseudo)}</td>` +
             `<td class="num">${r.score} / ${r.total}</td><td class="num">${fmt(r.time_s)}</td></tr>`).join("");
       }
       const mine = rows.find((r) => r.pseudo === me);
-      if (me && mine) $("#rk-me").innerHTML = `Vous êtes <b>${medal(mine.rank)}</b> sur ${rows.length}${rows.length >= 100 ? "+" : ""}, ${esc(me)} !`;
+      if (me && mine) $("#rk-me").innerHTML = t("rk.you", { rank: medal(mine.rank), n: rows.length + (rows.length >= 100 ? "+" : ""), name: esc(me) });
     } catch (err) {
       table.innerHTML = `<tr><td class="rk-empty">${esc(err.message)}</td></tr>`;
     }
   }
 
+  // Message sous le score : gardé sous forme de fonction pour être retraduit au changement de langue
+  let onlineMsg = null, onlineJoin = null;
+  function setOnline(fn) {
+    onlineMsg = fn;
+    $("#result-online").innerHTML = fn ? fn() : "";
+    const join = $("#ro-join");
+    if (join) join.onclick = onlineJoin;
+  }
+  const errText = (err) => esc(t(err.code && I18N.fr["err." + err.code] ? "err." + err.code : "err.server"));
+
   // Après une partie : envoi du score et rang obtenu
   async function reportOnline(mode, region, sc, total, time) {
-    const box = $("#result-online");
     if (!Online.pseudo()) {
-      box.innerHTML = `<button class="link-btn" id="ro-join">Choisissez un pseudo</button> pour apparaître au classement.`;
-      $("#ro-join").onclick = () => openPseudo(async () => {
+      onlineJoin = () => openPseudo(async () => {
         await Online.submit(mode, region, sc, total, time).catch(() => {});
         reportOnline(mode, region, sc, total, time);
       });
+      setOnline(() => `<button class="link-btn" id="ro-join">${t("ro.join")}</button>${t("ro.joinTail")}`);
       return;
     }
-    if (sc === 0) { box.textContent = ""; return; }
-    box.textContent = "Envoi au classement…";
+    if (sc === 0) { setOnline(null); return; }
+    setOnline(() => t("ro.sending"));
     try {
       await Online.submit(mode, region, sc, total, time);
       const rows = await Online.leaderboard(mode, region, 200);
       const mine = rows.find((r) => r.pseudo === Online.pseudo());
-      box.innerHTML = mine
-        ? `Classement de ce quiz : <b>#${mine.rank}</b> sur ${rows.length}${rows.length >= 200 ? "+" : ""}`
-        : "Score enregistré.";
+      const n = rows.length + (rows.length >= 200 ? "+" : "");
+      setOnline(() => mine ? t("ro.rank", { rank: mine.rank, n }) : t("ro.saved"));
     } catch (err) {
-      box.textContent = err.message;
+      setOnline(() => errText(err));
     }
   }
 
@@ -250,7 +267,7 @@
   const quizLabel = (mode, region) => `${MODES[mode].icon} ${MODES[mode].label} · ${REGIONS[region]}`;
   const outcome = (my, myT, their, theirT) =>
     my > their || (my === their && myT < theirT) ? "win" : my === their && myT === theirT ? "draw" : "loss";
-  const OUTCOME_TXT = { win: "Victoire", loss: "Défaite", draw: "Égalité" };
+  const outcomeTxt = (o) => t("du." + o);
 
   function showDuels() {
     if (S && S.started && !S.ended) endGame(false);
@@ -281,12 +298,12 @@
     $("#du-main").hidden = !me;
     $("#duel-record").innerHTML = "";
     if (!me) {
-      $("#du-login").innerHTML = `Pour défier quelqu'un, il vous faut un pseudo. <button class="link-btn" id="du-join">Choisir un pseudo</button>`;
+      $("#du-login").innerHTML = `${t("du.login")} <button class="link-btn" id="du-join">${t("chip.none")}</button>`;
       $("#du-join").onclick = () => openPseudo(loadDuels);
       return;
     }
     const lists = { todo: $("#du-todo"), wait: $("#du-wait"), done: $("#du-done") };
-    for (const el of Object.values(lists)) el.innerHTML = `<div class="duel-empty">Chargement…</div>`;
+    for (const el of Object.values(lists)) el.innerHTML = `<div class="duel-empty">${t("du.loading")}</div>`;
     let rows;
     try {
       rows = await Online.duels();
@@ -301,24 +318,24 @@
     const rec = { win: 0, draw: 0, loss: 0 };
     for (const d of done) if (d.status === "done") rec[outcome(d.my_score, d.my_time, d.their_score, d.their_time)]++;
     $("#duel-record").innerHTML =
-      `<div class="stat"><span class="label">Victoires</span><span class="value" style="color:var(--good)">${rec.win}</span></div>` +
-      `<div class="stat"><span class="label">Nuls</span><span class="value">${rec.draw}</span></div>` +
-      `<div class="stat"><span class="label">Défaites</span><span class="value" style="color:var(--miss)">${rec.loss}</span></div>`;
+      `<div class="stat"><span class="label">${t("du.wins")}</span><span class="value" style="color:var(--good)">${rec.win}</span></div>` +
+      `<div class="stat"><span class="label">${t("du.draws")}</span><span class="value">${rec.draw}</span></div>` +
+      `<div class="stat"><span class="label">${t("du.losses")}</span><span class="value" style="color:var(--miss)">${rec.loss}</span></div>`;
     $("#du-todo-n").textContent = todo.length || "";
     $("#duel-badge").textContent = todo.length;
     $("#duel-badge").hidden = todo.length === 0;
 
-    lists.todo.innerHTML = todo.length ? "" : `<div class="duel-empty">Aucun défi reçu pour l'instant.</div>`;
+    lists.todo.innerHTML = todo.length ? "" : `<div class="duel-empty">${t("du.noTodo")}</div>`;
     for (const d of todo) {
       const card = document.createElement("div");
       card.className = "duel-card todo";
-      card.innerHTML = `<div class="duel-info"><div class="duel-who">${esc(d.other)} vous défie !</div>` +
+      card.innerHTML = `<div class="duel-info"><div class="duel-who">${t("du.challenges", { name: esc(d.other) })}</div>` +
         `<div class="duel-quiz">${quizLabel(d.mode, d.region)}</div></div>` +
-        `<button class="btn ghost-danger" data-act="no">Refuser</button><button class="btn primary" data-act="go">Relever le défi</button>`;
+        `<button class="btn ghost-danger" data-act="no">${t("du.decline")}</button><button class="btn primary" data-act="go">${t("du.accept")}</button>`;
       card.querySelector('[data-act="go"]').onclick = () =>
         openGame(d.mode, d.region, { id: d.id, opponent: d.other }).then(startGame);
       card.querySelector('[data-act="no"]').onclick = async () => {
-        if (!confirm(`Refuser le défi de ${d.other} ?`)) return;
+        if (!confirm(t("du.confirmDecline", { name: d.other }))) return;
         await Online.declineDuel(d.id).catch(() => {});
         loadDuels();
       };
@@ -328,20 +345,20 @@
     lists.wait.innerHTML = wait.length ? wait.map((d) =>
       `<div class="duel-card"><div class="duel-info"><div class="duel-who">vs ${esc(d.other)}</div>` +
       `<div class="duel-quiz">${quizLabel(d.mode, d.region)}</div></div>` +
-      `<div class="duel-score">${d.my_score} / ${d.total}<small>${fmt(d.my_time)} · son tour</small></div></div>`
-    ).join("") : `<div class="duel-empty">Aucun défi en attente.</div>`;
+      `<div class="duel-score">${d.my_score} / ${d.total}<small>${fmt(d.my_time)} · ${t("du.theirTurn")}</small></div></div>`
+    ).join("") : `<div class="duel-empty">${t("du.noWait")}</div>`;
 
     lists.done.innerHTML = done.length ? done.slice(0, 30).map((d) => {
       if (d.status === "declined") {
         return `<div class="duel-card declined"><div class="duel-info"><div class="duel-who">vs ${esc(d.other)}</div>` +
-          `<div class="duel-quiz">${quizLabel(d.mode, d.region)}</div></div><span class="duel-tag">Refusé</span></div>`;
+          `<div class="duel-quiz">${quizLabel(d.mode, d.region)}</div></div><span class="duel-tag">${t("du.declined")}</span></div>`;
       }
       const o = outcome(d.my_score, d.my_time, d.their_score, d.their_time);
       return `<div class="duel-card ${o}"><div class="duel-info"><div class="duel-who">vs ${esc(d.other)}</div>` +
         `<div class="duel-quiz">${quizLabel(d.mode, d.region)}</div></div>` +
         `<div class="duel-score">${d.my_score} – ${d.their_score}<small>${fmt(d.my_time)} – ${fmt(d.their_time)}</small></div>` +
-        `<span class="duel-tag ${o}">${OUTCOME_TXT[o]}</span></div>`;
-    }).join("") : `<div class="duel-empty">Aucun duel terminé.</div>`;
+        `<span class="duel-tag ${o}">${outcomeTxt(o)}</span></div>`;
+    }).join("") : `<div class="duel-empty">${t("du.noDone")}</div>`;
   }
 
   async function startNewDuel(e) {
@@ -349,14 +366,14 @@
     const err = $("#duel-error");
     err.textContent = "";
     const name = $("#duel-opponent").value.trim();
-    if (!name) { err.textContent = "Indiquez le pseudo de votre adversaire."; return; }
+    if (!name) { err.textContent = t("du.needName"); return; }
     if (name.toLowerCase() === (Online.pseudo() || "").toLowerCase()) {
-      err.textContent = "Vous ne pouvez pas vous défier vous-même !"; return;
+      err.textContent = t("err.duel_soi_meme"); return;
     }
     $("#duel-go").disabled = true;
     try {
       const found = await Online.findPlayer(name);
-      if (!found) { err.textContent = "Aucun joueur ne porte ce pseudo."; return; }
+      if (!found) { err.textContent = t("err.adversaire_inconnu"); return; }
       await openGame($("#duel-mode").value, $("#duel-region").value, { opponent: found });
       startGame();
     } catch (x) {
@@ -380,26 +397,28 @@
   }
 
   async function reportDuel(duel, mode, region, sc, total, time) {
-    const box = $("#result-online");
-    box.textContent = "Envoi du duel…";
+    setOnline(() => t("du.sending"));
     Online.submit(mode, region, sc, total, time).catch(() => {});
     try {
       if (duel.id) {
         const res = await Online.playDuel(duel.id, sc, total, time);
         const rows = await Online.duels();
         const d = rows.find((r) => r.id === duel.id);
-        const vs = d ? ` (${sc} contre ${d.their_score}${sc === d.their_score ? `, ${fmt(time)} contre ${fmt(d.their_time)}` : ""})` : "";
-        box.innerHTML = res === "win" ? `⚔️ <b>Victoire</b> contre ${esc(duel.opponent)} !${vs}`
-          : res === "draw" ? `⚔️ <b>Égalité parfaite</b> avec ${esc(duel.opponent)} !${vs}`
-          : `⚔️ <b>Défaite</b> contre ${esc(duel.opponent)}…${vs}`;
-        $("#result-title").textContent = res === "win" ? "Duel gagné ! 🏆" : res === "draw" ? "Égalité !" : "Duel perdu";
+        const vs = () => d ? t("du.vs", {
+          a: sc, b: d.their_score,
+          times: sc === d.their_score ? t("du.vsTime", { a: fmt(time), b: fmt(d.their_time) }) : "",
+        }) : "";
+        const key = res === "win" ? "Win" : res === "draw" ? "Draw" : "Loss";
+        setOnline(() => t("du.res" + key, { name: esc(duel.opponent), vs: vs() }));
+        $("#result-title").textContent = t("du.title" + key);
+        if (S && S.res) S.res.duelKey = key;
       } else {
         await Online.createDuel(duel.opponent, mode, region, sc, total, time);
-        box.innerHTML = `⚔️ Défi envoyé à <b>${esc(duel.opponent)}</b> ! Le résultat apparaîtra dans l'onglet Duels.`;
+        setOnline(() => t("du.sent", { name: esc(duel.opponent) }));
       }
       refreshDuelBadge();
     } catch (err) {
-      box.textContent = err.message;
+      setOnline(() => errText(err));
     }
   }
 
@@ -538,22 +557,12 @@
     $("#game").hidden = false;
     $("#timer-box").classList.remove("warn");
     $("#duel-banner").hidden = !duel;
-    if (duel) {
-      $("#duel-banner").textContent = duel.id
-        ? `⚔️ Duel : vous relevez le défi de ${duel.opponent}`
-        : `⚔️ Duel : votre score sera envoyé à ${duel.opponent}`;
-    }
-    $("#quiz-title").textContent = `${m.icon} ${m.label} · ${REGIONS[region]}`;
-    $("#quiz-desc").textContent = mode === "carte"
-      ? `Cliquez sur les ${items.length} pays un par un. 3 essais par pays.`
-      : `${m.desc} ${items.length} réponses, ${fmt(S.limit)} pour jouer.`;
-    $("#timer-label").textContent = mode === "carte" ? "Temps" : "Restant";
+    gameTexts();
     $("#timer").textContent = fmt(S.limit);
     $("#feedback").textContent = "";
     $("#feedback").className = "feedback";
 
     $("#start").hidden = false;
-    $("#start").textContent = "▶ Commencer";
     $("#input-wrap").hidden = mode === "carte";
     $("#answer").disabled = true;
     $("#answer").value = "";
@@ -569,16 +578,34 @@
     $("#map-wrap").classList.toggle("clickable", mode === "carte");
     if (m.map) {
       $("#map-loading").hidden = false;
-      $("#map-loading-text").textContent = "Chargement de la carte…";
+      const txt = $("#map-loading-text");
+      txt.dataset.i18n = "map.loading"; // retraduit par applyStatic()
+      txt.textContent = t("map.loading");
       try {
         await loadWorld();
         if (!S || S.mode !== mode || S.region !== region) return;
         drawMap(region, items);
         $("#map-loading").hidden = true;
       } catch (err) {
-        $("#map-loading-text").textContent = "Impossible de charger la carte (connexion internet ?).";
+        txt.dataset.i18n = "map.error";
+        txt.textContent = t("map.error");
       }
     }
+  }
+
+  // Textes de l'écran de jeu (rappelée au changement de langue)
+  function gameTexts() {
+    const { mode, region, items, duel } = S;
+    const m = MODES[mode];
+    if (duel) {
+      $("#duel-banner").textContent = t(duel.id ? "duel.bannerAccept" : "duel.bannerSend", { name: duel.opponent });
+    }
+    $("#quiz-title").textContent = quizLabel(mode, region);
+    $("#quiz-desc").textContent = mode === "carte"
+      ? t("game.descClick", { n: items.length })
+      : t("game.descType", { desc: m.desc, n: items.length, time: fmt(S.limit) });
+    $("#timer-label").textContent = t(mode === "carte" ? "game.time" : "game.left");
+    $("#start").textContent = t(S.ended ? "game.replay" : "game.start");
   }
 
   function startGame() {
@@ -632,7 +659,7 @@
     if (!k) return;
     const codes = (S.answers.get(k) || []).filter((c) => !S.found.has(c));
     if (!codes.length) {
-      if (force && S.answers.has(k)) flashFeedback("Déjà trouvé !", "bad");
+      if (force && S.answers.has(k)) flashFeedback(t("game.already"), "bad");
       return;
     }
     // "Niger" vs "Nigeria" : on attend un peu si la saisie peut encore devenir une autre réponse
@@ -684,9 +711,13 @@
     S.current = S.queue.shift() || null;
     S.tries = 0;
     if (!S.current) return endGame(true);
-    $("#prompt").innerHTML = `Cliquez sur : <b>${esc(S.current.name)}</b>` +
-      (S.current.dot ? ' <span class="muted">(petit pays : un point)</span>' : "");
+    promptText();
     updateScore();
+  }
+  function promptText() {
+    if (!S || !S.current) return;
+    $("#prompt").innerHTML = t("game.clickOn", { name: esc(S.current.name) }) +
+      (S.current.dot ? ` <span class="muted">${t("game.smallDot")}</span>` : "");
   }
 
   function onMapClick(code) {
@@ -710,10 +741,10 @@
       S.results.set(target, "miss");
       paint(target, "miss");
       gRoot.selectAll(`[data-code="${target}"]`).classed("flash-target", true);
-      flashFeedback(`✘ C'était ${esc(clicked.name)}. ${esc(S.current.name)} clignote en rouge.`, "bad");
+      flashFeedback(t("game.wasIt", { clicked: esc(clicked.name), target: esc(S.current.name) }), "bad");
       nextTarget();
     } else {
-      flashFeedback(`✘ Ça, c'est ${esc(clicked.name)}. Encore ${3 - S.tries} essai(s).`, "bad");
+      flashFeedback(t("game.thatIs", { clicked: esc(clicked.name), n: 3 - S.tries }), "bad");
     }
   }
 
@@ -724,11 +755,35 @@
   }
 
   // ---------- Tableau ----------
-  function groupHead(sec, label, list) {
+  function groupHead(sec, key, list) {
     const h = document.createElement("h3");
-    h.innerHTML = `<span>${label}</span><span class="count"></span>`;
+    h.innerHTML = `<span class="g-name" data-region="${key}">${REGIONS[key]}</span><span class="count"></span>`;
     sec.prepend(h);
     S.groups.push({ el: h.querySelector(".count"), codes: list.map((c) => c.code) });
+  }
+
+  const legendHtml = () => `<div class="legend">
+        <span><i style="background:var(--good)"></i>${t("legend.1")}</span>
+        <span><i style="background:var(--ok)"></i>${t("legend.2")}</span>
+        <span><i style="background:var(--meh)"></i>${t("legend.3")}</span>
+        <span><i style="background:var(--miss)"></i>${t("legend.miss")}</span>
+        <span>${t("legend.help")}</span></div>`;
+
+  // Change la langue des noms déjà affichés sur le tableau, sans perdre la partie
+  function relabelBoard() {
+    const board = $("#board");
+    if (S.mode === "carte") { board.innerHTML = legendHtml(); return; }
+    board.querySelectorAll(".g-name").forEach((el) => { el.textContent = REGIONS[el.dataset.region]; });
+    board.querySelectorAll(".flag-card img").forEach((img) => { img.alt = t("game.flagAlt"); });
+    for (const c of S.items) {
+      const cell = document.getElementById("cell-" + c.code);
+      if (!cell) continue;
+      if (S.mode === "capitales") cell.querySelector("td").textContent = c.name;
+      if (cell.classList.contains("found") || cell.classList.contains("miss")) {
+        const label = cell.querySelector(".cap") || cell.querySelector("td:last-child") || cell;
+        label.textContent = S.mode === "capitales" ? c.capital : c.name;
+      }
+    }
   }
 
   function renderBoard() {
@@ -744,7 +799,7 @@
         const card = document.createElement("div");
         card.className = "flag-card";
         card.id = "cell-" + c.code;
-        card.innerHTML = `<img loading="lazy" alt="Drapeau à deviner" src="https://flagcdn.com/w160/${c.code}.png"><div class="cap"></div>`;
+        card.innerHTML = `<img loading="lazy" alt="${t("game.flagAlt")}" src="https://flagcdn.com/w160/${c.code}.png"><div class="cap"></div>`;
         grid.appendChild(card);
       }
       board.appendChild(grid);
@@ -752,18 +807,13 @@
     }
 
     if (mode === "carte") {
-      board.innerHTML = `<div class="legend">
-        <span><i style="background:var(--good)"></i>1er essai</span>
-        <span><i style="background:var(--ok)"></i>2e essai</span>
-        <span><i style="background:var(--meh)"></i>3e essai</span>
-        <span><i style="background:var(--miss)"></i>Raté</span>
-        <span>Molette / pincement pour zoomer, glisser pour déplacer.</span></div>`;
+      board.innerHTML = legendHtml();
       return;
     }
 
     const groups = region === "WORLD"
-      ? Object.keys(CONTINENTS).map((k) => [CONTINENTS[k], items.filter((c) => c.cont === k)])
-      : [[REGIONS[region], items]];
+      ? Object.keys(CONTINENTS).map((k) => [k, items.filter((c) => c.cont === k)])
+      : [[region, items]];
 
     if (mode === "capitales") {
       const wrap = document.createElement("div");
@@ -817,7 +867,7 @@
     $("#giveup").hidden = true;
     $("#prompt").hidden = true;
     $("#start").hidden = false;
-    $("#start").textContent = "↻ Rejouer";
+    $("#start").textContent = t("game.replay");
     $("#timer-box").classList.remove("warn");
 
     // Révéler les réponses manquantes
@@ -849,12 +899,8 @@
 
     const pct = Math.round((100 * sc) / total);
     const timeUp = S.limit && S.elapsed >= S.limit;
-    $("#result-title").textContent =
-      pct === 100 ? "Parfait ! 🎉" : pct >= 80 ? "Excellent !" : pct >= 50 ? "Bien joué !" :
-      timeUp ? "Temps écoulé !" : completed ? "Terminé !" : "Partie terminée";
-    $("#result-detail").textContent =
-      `${sc} / ${total} ${S.mode === "carte" ? "au premier essai" : "trouvés"} en ${fmt(time)}` +
-      (!(isBest && sc > 0) && prev ? ` · record : ${prev.score} / ${prev.total}` : "");
+    S.res = { pct, timeUp, completed, sc, total, time, prev, isBest };
+    resultTexts();
     $("#result-badge").hidden = !(isBest && sc > 0 && prev);
     const ring = $("#ring-fg");
     const C = 2 * Math.PI * 52;
@@ -874,6 +920,43 @@
     requestAnimationFrame(tick);
     if (S.duel) reportDuel(S.duel, S.mode, S.region, sc, total, time);
     else reportOnline(S.mode, S.region, sc, total, time);
+  }
+
+  function resultTexts() {
+    const { pct, timeUp, completed, sc, total, time, prev, isBest, duelKey } = S.res;
+    $("#result-title").textContent = duelKey ? t("du.title" + duelKey) : t(
+      pct === 100 ? "res.perfect" : pct >= 80 ? "res.excellent" : pct >= 50 ? "res.good" :
+      timeUp ? "res.timeUp" : completed ? "res.done" : "res.over");
+    $("#result-detail").textContent =
+      t("res.detail", { sc, total, what: t(S.mode === "carte" ? "res.firstTry" : "res.found"), time: fmt(time) }) +
+      (!(isBest && sc > 0) && prev ? t("res.record", { s: prev.score, t: prev.total }) : "");
+  }
+
+  // ---------- Langue ----------
+  function fillSelects() {
+    const modes = Object.entries(MODES).map(([k, m]) => `<option value="${k}">${m.icon} ${m.label}</option>`).join("");
+    const regions = Object.entries(REGIONS).map(([k, r]) => `<option value="${k}">${r}</option>`).join("");
+    for (const [sel, html] of [["#rk-mode", modes], ["#duel-mode", modes], ["#rk-region", regions], ["#duel-region", regions]]) {
+      const el = $(sel), v = el.value;
+      el.innerHTML = html;
+      if (v) el.value = v;
+    }
+  }
+
+  function onLangChange() {
+    fillSelects();
+    updatePlayerChip();
+    if (!$("#pseudo-modal").hidden) $("#pseudo-title").textContent = t(Online.pseudo() ? "ps.change" : "ps.choose");
+    if (!$("#menu").hidden) renderMenu();
+    if (!$("#ranking").hidden) loadRanking();
+    if (!$("#duels").hidden) loadDuels();
+    if (S && !$("#game").hidden) {
+      gameTexts();
+      relabelBoard();
+      promptText();
+      if (gRoot && S.ended && MODES[S.mode].map) addTitles();
+      if (S.res) { resultTexts(); setOnline(onlineMsg); }
+    }
   }
 
   // ---------- Événements ----------
@@ -903,8 +986,7 @@
   $("#result-ranking").addEventListener("click", () => showRanking(S.mode, S.region));
   document.querySelectorAll("#rk-tabs button").forEach((b) =>
     b.addEventListener("click", () => { RK.tab = b.dataset.tab; loadRanking(); }));
-  $("#rk-mode").innerHTML = Object.entries(MODES).map(([k, m]) => `<option value="${k}">${m.icon} ${m.label}</option>`).join("");
-  $("#rk-region").innerHTML = Object.entries(REGIONS).map(([k, r]) => `<option value="${k}">${r}</option>`).join("");
+  fillSelects();
   $("#rk-mode").addEventListener("change", (e) => { RK.mode = e.target.value; loadRanking(); });
   $("#rk-region").addEventListener("change", (e) => { RK.region = e.target.value; loadRanking(); });
 
@@ -913,10 +995,14 @@
   $("#du-back").addEventListener("click", showMenu);
   $("#duel-form").addEventListener("submit", startNewDuel);
   $("#duel-opponent").addEventListener("input", suggestPlayers);
-  $("#duel-mode").innerHTML = $("#rk-mode").innerHTML;
-  $("#duel-region").innerHTML = $("#rk-region").innerHTML;
   $("#duel-region").value = "EU";
   setInterval(() => { if (!document.hidden) refreshDuelBadge(); }, 60000);
+
+  // Langue
+  document.querySelectorAll(".lang-switch button").forEach((b) =>
+    b.addEventListener("click", () => setLang(b.dataset.lang)));
+  document.addEventListener("langchange", onLangChange);
+  applyStatic();
 
   initMap();
   renderMenu();

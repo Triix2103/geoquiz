@@ -4,22 +4,26 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>GéoQuiz — quiz de géographie</title>
-  <meta name="description" content="Quiz de géographie chronométrés : pays, capitales, drapeaux et carte du monde.">
+  <meta name="description" content="Quiz de géographie chronométrés : pays, capitales, drapeaux et carte du monde. Timed geography quizzes: countries, capitals, flags and world map.">
   <meta name="theme-color" content="#0f1f3d">
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🌍</text></svg>">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=5">
+  <link rel="stylesheet" href="style.css?v=6">
 </head>
 <body data-mode="">
   <header class="topbar">
     <div class="topbar-inner">
       <a href="#" id="home-link" class="brand"><span class="logo">🌍</span>GéoQuiz</a>
       <div class="top-actions">
-        <button id="nav-duels" class="nav-btn">⚔️ <span>Duels</span><b id="duel-badge" class="badge-dot" hidden></b></button>
-        <button id="nav-ranking" class="nav-btn">🏆 <span>Classement</span></button>
-        <button id="player-chip" class="player-chip" title="Votre pseudo">👤 <span id="player-name">Choisir un pseudo</span></button>
+        <div class="lang-switch" role="group" data-i18n-aria="nav.lang">
+          <button type="button" data-lang="fr" title="Français"><img src="https://flagcdn.com/w40/fr.png" alt="">FR</button>
+          <button type="button" data-lang="en" title="English"><img src="https://flagcdn.com/w40/gb.png" alt="">EN</button>
+        </div>
+        <button id="nav-duels" class="nav-btn">⚔️ <span data-i18n="nav.duels">Duels</span><b id="duel-badge" class="badge-dot" hidden></b></button>
+        <button id="nav-ranking" class="nav-btn">🏆 <span data-i18n="nav.ranking">Classement</span></button>
+        <button id="player-chip" class="player-chip" data-i18n-title="chip.title" title="Votre pseudo">👤 <span id="player-name">Choisir un pseudo</span></button>
       </div>
     </div>
   </header>
@@ -29,9 +33,9 @@
     <section id="menu">
       <div class="hero">
         <div class="hero-text">
-          <p class="eyebrow">Quiz de géographie chronométrés</p>
-          <h1>Jusqu'où va votre <span class="grad">géographie</span>&nbsp;?</h1>
-          <p class="lead">Pays, capitales, drapeaux, carte : tapez vos réponses à toute vitesse, elles sont validées sans majuscules ni accents.</p>
+          <p class="eyebrow" data-i18n="hero.eyebrow">Quiz de géographie chronométrés</p>
+          <h1 data-i18n-html="hero.h1">Jusqu'où va votre <span class="grad">géographie</span>&nbsp;?</h1>
+          <p class="lead" data-i18n="hero.lead">Pays, capitales, drapeaux, carte : tapez vos réponses à toute vitesse, elles sont validées sans majuscules ni accents.</p>
         </div>
         <div class="hero-stats" id="hero-stats"></div>
       </div>
@@ -41,14 +45,14 @@
     <!-- Partie -->
     <section id="game" hidden>
       <div class="game-head">
-        <button id="back" class="back-btn" title="Retour aux quiz">←</button>
+        <button id="back" class="back-btn" data-i18n-title="back.title" title="Retour aux quiz">←</button>
         <div class="game-title">
           <div id="duel-banner" class="duel-banner" hidden></div>
           <h2 id="quiz-title"></h2>
           <p id="quiz-desc" class="muted"></p>
         </div>
         <div class="stats">
-          <div class="stat"><span class="label">Score</span><span id="score" class="value">0 / 0</span></div>
+          <div class="stat"><span class="label" data-i18n="game.score">Score</span><span id="score" class="value">0 / 0</span></div>
           <div class="stat" id="timer-box"><span class="label" id="timer-label">Temps</span><span id="timer" class="value">00:00</span></div>
         </div>
       </div>
@@ -58,22 +62,22 @@
           <button id="start" class="btn primary big">▶ Commencer</button>
           <div class="input-wrap" id="input-wrap" hidden>
             <span class="input-icon">⌨</span>
-            <input id="answer" type="text" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Tapez une réponse…" disabled>
+            <input id="answer" type="text" autocomplete="off" autocorrect="off" spellcheck="false" data-i18n-ph="game.placeholder" placeholder="Tapez une réponse…" disabled>
           </div>
           <div id="prompt" class="prompt" hidden></div>
-          <button id="skip" class="btn" hidden>Passer ↷</button>
-          <button id="giveup" class="btn ghost-danger" hidden>Abandonner</button>
+          <button id="skip" class="btn" data-i18n="game.skip" hidden>Passer ↷</button>
+          <button id="giveup" class="btn ghost-danger" data-i18n="game.giveup" hidden>Abandonner</button>
         </div>
         <div class="progress"><div id="progress-fill"></div></div>
         <div id="feedback" class="feedback" aria-live="polite"></div>
       </div>
 
       <div id="map-wrap" class="map-wrap">
-        <svg id="map" role="img" aria-label="Carte du monde"></svg>
+        <svg id="map" role="img" data-i18n-aria="map.aria" aria-label="Carte du monde"></svg>
         <div class="map-ctrl">
-          <button id="zin" title="Zoomer">+</button>
-          <button id="zout" title="Dézoomer">−</button>
-          <button id="zreset" title="Recentrer">⟲</button>
+          <button id="zin" data-i18n-title="map.zin" title="Zoomer">+</button>
+          <button id="zout" data-i18n-title="map.zout" title="Dézoomer">−</button>
+          <button id="zreset" data-i18n-title="map.reset" title="Recentrer">⟲</button>
         </div>
         <div id="map-loading" class="map-loading"><span class="spinner"></span><span id="map-loading-text">Chargement de la carte…</span></div>
       </div>
@@ -84,16 +88,16 @@
     <!-- Classement -->
     <section id="ranking" hidden>
       <div class="game-head">
-        <button id="rk-back" class="back-btn" title="Retour aux quiz">←</button>
+        <button id="rk-back" class="back-btn" data-i18n-title="back.title" title="Retour aux quiz">←</button>
         <div class="game-title">
-          <h2>🏆 Classement</h2>
+          <h2 data-i18n="rk.title">🏆 Classement</h2>
           <p class="muted" id="rk-sub">Les meilleurs joueurs de GéoQuiz.</p>
         </div>
       </div>
       <div class="rk-controls">
         <div class="tabs" id="rk-tabs">
-          <button data-tab="global" class="active">Général</button>
-          <button data-tab="quiz">Par quiz</button>
+          <button data-tab="global" class="active" data-i18n="rk.global">Général</button>
+          <button data-tab="quiz" data-i18n="rk.quiz">Par quiz</button>
         </div>
         <div id="rk-pickers" hidden>
           <select id="rk-mode"></select>
@@ -107,10 +111,10 @@
     <!-- Duels -->
     <section id="duels" hidden>
       <div class="game-head">
-        <button id="du-back" class="back-btn" title="Retour aux quiz">←</button>
+        <button id="du-back" class="back-btn" data-i18n-title="back.title" title="Retour aux quiz">←</button>
         <div class="game-title">
-          <h2>⚔️ Duels</h2>
-          <p class="muted">Défiez un joueur : vous jouez d'abord, puis il joue le même quiz. Le meilleur score gagne (à égalité, le plus rapide).</p>
+          <h2 data-i18n="du.title">⚔️ Duels</h2>
+          <p class="muted" data-i18n="du.desc">Défiez un joueur : vous jouez d'abord, puis il joue le même quiz. Le meilleur score gagne (à égalité, le plus rapide).</p>
         </div>
         <div class="stats" id="duel-record"></div>
       </div>
@@ -119,30 +123,30 @@
 
       <div id="du-main">
         <form id="duel-form" class="duel-new" autocomplete="off">
-          <h3>Nouveau défi</h3>
+          <h3 data-i18n="du.new">Nouveau défi</h3>
           <div class="duel-fields">
-            <label>Adversaire
-              <input id="duel-opponent" class="field" list="duel-players" maxlength="20" placeholder="Pseudo du joueur" spellcheck="false">
+            <label><span data-i18n="du.opponent">Adversaire</span>
+              <input id="duel-opponent" class="field" list="duel-players" maxlength="20" data-i18n-ph="du.opponentPh" placeholder="Pseudo du joueur" spellcheck="false">
               <datalist id="duel-players"></datalist>
             </label>
-            <label>Quiz <select id="duel-mode" class="field"></select></label>
-            <label>Région <select id="duel-region" class="field"></select></label>
-            <button type="submit" class="btn primary" id="duel-go">⚔️ Jouer et défier</button>
+            <label><span data-i18n="du.quiz">Quiz</span> <select id="duel-mode" class="field"></select></label>
+            <label><span data-i18n="du.region">Région</span> <select id="duel-region" class="field"></select></label>
+            <button type="submit" class="btn primary" id="duel-go" data-i18n="du.go">⚔️ Jouer et défier</button>
           </div>
           <p id="duel-error" class="form-error"></p>
         </form>
 
         <div class="duel-cols">
           <div>
-            <h3 class="duel-h">🔥 À vous de jouer <span id="du-todo-n" class="pill"></span></h3>
+            <h3 class="duel-h"><span data-i18n="du.todo">🔥 À vous de jouer</span> <span id="du-todo-n" class="pill"></span></h3>
             <div id="du-todo" class="duel-list"></div>
           </div>
           <div>
-            <h3 class="duel-h">⏳ En attente de l'adversaire</h3>
+            <h3 class="duel-h" data-i18n="du.wait">⏳ En attente de l'adversaire</h3>
             <div id="du-wait" class="duel-list"></div>
           </div>
         </div>
-        <h3 class="duel-h">📜 Duels terminés</h3>
+        <h3 class="duel-h" data-i18n="du.done">📜 Duels terminés</h3>
         <div id="du-done" class="duel-list"></div>
       </div>
     </section>
@@ -153,12 +157,12 @@
     <form class="modal-box" id="pseudo-form" autocomplete="off">
       <div class="modal-emoji">👋</div>
       <h2 id="pseudo-title">Choisissez votre pseudo</h2>
-      <p class="muted">Il apparaîtra dans le classement. Ce navigateur s'en souviendra : pas de mot de passe.</p>
-      <input id="pseudo-input" class="text-input" maxlength="20" placeholder="Votre pseudo" spellcheck="false">
+      <p class="muted" data-i18n="ps.desc">Il apparaîtra dans le classement. Ce navigateur s'en souviendra : pas de mot de passe.</p>
+      <input id="pseudo-input" class="text-input" maxlength="20" data-i18n-ph="ps.placeholder" placeholder="Votre pseudo" spellcheck="false">
       <p id="pseudo-error" class="form-error"></p>
       <div class="modal-actions">
-        <button type="button" id="pseudo-later" class="btn">Plus tard</button>
-        <button type="submit" id="pseudo-ok" class="btn primary">C'est parti</button>
+        <button type="button" id="pseudo-later" class="btn" data-i18n="ps.later">Plus tard</button>
+        <button type="submit" id="pseudo-ok" class="btn primary" data-i18n="ps.ok">C'est parti</button>
       </div>
     </form>
   </div>
@@ -175,23 +179,24 @@
       </div>
       <h2 id="result-title">Terminé !</h2>
       <p id="result-detail" class="muted"></p>
-      <div id="result-badge" class="badge" hidden>🏆 Nouveau record</div>
+      <div id="result-badge" class="badge" data-i18n="res.badge" hidden>🏆 Nouveau record</div>
       <div id="result-online" class="online-note"></div>
       <div class="modal-actions">
-        <button id="see-answers" class="btn">Voir les réponses</button>
-        <button id="replay" class="btn primary">↻ Rejouer</button>
-        <button id="back-menu" class="btn">Autres quiz</button>
-        <button id="result-ranking" class="btn">🏆 Classement</button>
+        <button id="see-answers" class="btn" data-i18n="res.see">Voir les réponses</button>
+        <button id="replay" class="btn primary" data-i18n="res.replay">↻ Rejouer</button>
+        <button id="back-menu" class="btn" data-i18n="res.other">Autres quiz</button>
+        <button id="result-ranking" class="btn" data-i18n="res.ranking">🏆 Classement</button>
       </div>
     </div>
   </div>
 
-  <footer>Carte : Natural Earth via world-atlas · Drapeaux : flagcdn.com · <a href="https://github.com/Triix2103/geoquiz" target="_blank" rel="noopener">Code sur GitHub</a></footer>
+  <footer data-i18n-html="footer">Carte : Natural Earth via world-atlas · Drapeaux : flagcdn.com · <a href="https://github.com/Triix2103/geoquiz" target="_blank" rel="noopener">Code sur GitHub</a></footer>
 
   <script src="https://cdn.jsdelivr.net/npm/d3@7/dist/d3.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/topojson-client@3/dist/topojson-client.min.js"></script>
-  <script src="data.js?v=5"></script>
-  <script src="online.js?v=5"></script>
-  <script src="app.js?v=5"></script>
+  <script src="i18n.js?v=6"></script>
+  <script src="data.js?v=6"></script>
+  <script src="online.js?v=6"></script>
+  <script src="app.js?v=6"></script>
 </body>
 </html>

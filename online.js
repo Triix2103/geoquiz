@@ -6,16 +6,9 @@ const Online = (() => {
   const K_TOKEN = "geoquiz:token";
   const K_PSEUDO = "geoquiz:pseudo";
 
-  const ERRORS = {
-    pseudo_pris: "Ce pseudo est déjà pris.",
-    pseudo_longueur: "Le pseudo doit faire entre 3 et 20 caractères.",
-    pseudo_caracteres: "Lettres, chiffres, espaces, « . », « _ » et « - » uniquement.",
-    adversaire_inconnu: "Aucun joueur ne porte ce pseudo.",
-    duel_soi_meme: "Vous ne pouvez pas vous défier vous-même !",
-    trop_de_duels: "Vous avez déjà 30 défis en attente.",
-    duel_introuvable: "Ce duel n'existe plus.",
-    duel_termine: "Ce duel est déjà terminé.",
-  };
+  // Codes d'erreur renvoyés par le serveur (messages traduits dans i18n.js)
+  const ERRORS = ["pseudo_pris", "pseudo_longueur", "pseudo_caracteres", "adversaire_inconnu",
+    "duel_soi_meme", "trop_de_duels", "duel_introuvable", "duel_termine"];
 
   function uuid() {
     if (crypto.randomUUID) return crypto.randomUUID();
@@ -34,7 +27,7 @@ const Online = (() => {
     const data = await r.json().catch(() => null);
     if (!r.ok) {
       const code = data && data.message;
-      const err = new Error(ERRORS[code] || "Le serveur de classement ne répond pas.");
+      const err = new Error(t(ERRORS.includes(code) ? "err." + code : "err.server"));
       err.code = code;
       throw err;
     }

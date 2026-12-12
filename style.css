@@ -343,6 +343,22 @@ table.caps tr.miss td:last-child { background: var(--miss-soft); color: var(--mi
 .nav-btn:hover, .player-chip:hover { background: rgba(255, 255, 255, .18); }
 .player-chip.anon { background: linear-gradient(90deg, #2563eb, #7c3aed); border-color: transparent; }
 
+/* Sélecteur de langue FR / EN */
+.lang-switch {
+  position: relative; z-index: 30; /* reste cliquable même quand une fenêtre est ouverte */
+  display: inline-flex; padding: 3px; gap: 2px; border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, .22); background: rgba(255, 255, 255, .08);
+}
+.lang-switch button {
+  font: inherit; font-size: .78rem; font-weight: 800; letter-spacing: .03em; cursor: pointer;
+  display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px; border: 0; border-radius: 999px;
+  color: rgba(255, 255, 255, .7); background: transparent; transition: background .2s, color .2s;
+}
+.lang-switch button img { width: 16px; height: 12px; border-radius: 2px; object-fit: cover; opacity: .75; }
+.lang-switch button:hover { color: #fff; }
+.lang-switch button.active { background: #fff; color: #0f1f3d; box-shadow: 0 1px 4px rgba(0, 0, 0, .25); }
+.lang-switch button.active img { opacity: 1; }
+
 .modal-emoji { font-size: 2.6rem; margin-bottom: 4px; }
 .text-input {
   width: 100%; margin-top: 16px; font: inherit; font-size: 1.15rem; font-weight: 700; text-align: center;
@@ -446,6 +462,8 @@ footer a { color: inherit; }
 
 @media (max-width: 640px) {
   .nav-btn span { display: none; }
+  .lang-switch button { padding: 4px 7px; }
+  .lang-switch button img { display: none; }
   .player-chip { max-width: 150px; }
   .hero { padding: 26px 20px 56px; }
   .stats { width: 100%; }
